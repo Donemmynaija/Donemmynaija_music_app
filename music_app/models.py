@@ -97,6 +97,7 @@ class Donemmynaija_Profile(models.Model):
     Donemmynaija_stage_name = models.CharField(max_length=120, blank=True, default="")
     Donemmynaija_bio = models.TextField(blank=True, default="")
     Donemmynaija_avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)
+    Donemmynaija_banner = models.ImageField(upload_to="banners/", blank=True, null=True)
     Donemmynaija_followers = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
         blank=True,

@@ -95,12 +95,18 @@
     }
     if (Donemmynaija_modal.dataset.authRequired === "1") Donemmynaija_openModal("signin");
     document.querySelectorAll("[data-auth-open]").forEach((btn) => {
-      btn.addEventListener("click", () => Donemmynaija_openModal(btn.dataset.authOpen));
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        Donemmynaija_openModal(btn.dataset.authOpen);
+      });
     });
     Donemmynaija_tabs.forEach((tab) => tab.addEventListener("click", () => Donemmynaija_setAuthTab(tab.dataset.authTab)));
     if (Donemmynaija_closeBtn) Donemmynaija_closeBtn.addEventListener("click", Donemmynaija_closeModal);
     Donemmynaija_modal.addEventListener("click", (e) => {
       if (e.target === Donemmynaija_modal) Donemmynaija_closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && Donemmynaija_modal.classList.contains("is-open")) Donemmynaija_closeModal();
     });
     Donemmynaija_modal.querySelectorAll("[data-provider]").forEach((btn) => {
       btn.addEventListener("click", () => {

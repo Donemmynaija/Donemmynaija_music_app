@@ -119,7 +119,9 @@ def Donemmynaija_discover_view(request):
 
     Donemmynaija_genres = Donemmynaija_Genre.objects.all()
     Donemmynaija_tracks = (
-        Donemmynaija_Track.objects.select_related("Donemmynaija_genre", "Donemmynaija_album")
+        Donemmynaija_Track.objects.select_related(
+            "Donemmynaija_genre", "Donemmynaija_album", "Donemmynaija_uploader"
+        )
         .prefetch_related("Donemmynaija_featured_users")
     )
 
@@ -236,10 +238,7 @@ def Donemmynaija_upload_view(request):
             if not album_title or not artist:
                 messages.error(request, "EP/Album title and primary artist name are required.")
             elif total_tracks < 2:
-                messages.error(
-                    request,
-                    "An EP/Album must contain at least 2 tracks.",
-                )
+                messages.error(request, "An EP/Album must contain at least 2 tracks.")
             else:
                 album_obj = Donemmynaija_Album.objects.create(
                     Donemmynaija_uploader=request.user,
@@ -370,12 +369,32 @@ def Donemmynaija_profile_view(request, username=None):
         profile.Donemmynaija_bio = request.POST.get("bio", "").strip()
         if request.FILES.get("avatar"):
             profile.Donemmynaija_avatar = request.FILES["avatar"]
+        if request.FILES.get("banner"):
+            profile.Donemmynaija_banner = request.FILES["banner"]
         profile.save()
         if email_val and email_val != target_user.email:
             target_user.email = email_val
             target_user.save(update_fields=["email"])
         messages.success(request, "Profile updated.")
         return redirect("Donemmynaija_profile")
+
+    user_tracks = list(
+        Donemmynaija_Track.objects.filter(Donemmynaija_uploader=target_user)
+        .select_related("Donemmynaija_genre", "Donemmynaija_album")
+        .prefetch_related("Donemmynaija_featured_users")
+    )
+    featured_tracks = list(
+        Donemmynaija_Track.objects.filter(Donemmynaija_featured_users=target_user)
+        .select_related("Donemmynaija_genre", "Donemmynaija_album")
+        .distinct()[:12]
+    )
+    user_albums = list(
+        Donemmynaija_Album.objects.filter(Donemmynaija_uploader=target_user)
+        .prefetch_related("tracks")[:12]
+    )
+    total_plays = sum(t.Donemmynaija_plays for t in user_tracks)
+    top_songs = sorted(user_tracks, key=lambda t: t.Donemmynaija_plays, reverse=True)[:12]
+    highlighted_tracks = user_tracks[:6]
 
     return render(
         request,
@@ -386,6 +405,12 @@ def Donemmynaija_profile_view(request, username=None):
             "Donemmynaija_is_owner": is_owner,
             "Donemmynaija_is_following": is_following,
             "Donemmynaija_followers_count": profile.Donemmynaija_followers.count(),
+            "Donemmynaija_total_plays": total_plays,
+            "Donemmynaija_tracks": user_tracks,
+            "Donemmynaija_top_songs": top_songs,
+            "Donemmynaija_highlighted_tracks": highlighted_tracks,
+            "Donemmynaija_featured_tracks": featured_tracks,
+            "Donemmynaija_albums": user_albums,
             "Donemmynaija_active_section": "profile",
         },
     )
