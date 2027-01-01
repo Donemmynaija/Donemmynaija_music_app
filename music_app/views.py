@@ -1,10 +1,13 @@
+import hashlib
+import secrets
 from datetime import timedelta
 
 from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
@@ -19,14 +22,19 @@ from .forms import (
 )
 from .models import (
     Donemmynaija_Album,
+    Donemmynaija_BlacklistedIdentity,
+    Donemmynaija_EmailChangeRequest,
     Donemmynaija_Follow,
     Donemmynaija_Genre,
     Donemmynaija_Profile,
+    Donemmynaija_ReservedHandle,
     Donemmynaija_Track,
     Donemmynaija_TrackComment,
     Donemmynaija_TrackLike,
 )
 from .upload_validators import validate_3000_cover_image, validate_wav_audio
+
+EMAIL_CODE_TTL_MINUTES = 15
 
 
 def _get_or_create_profile(user):
@@ -42,6 +50,28 @@ def _get_or_create_profile(user):
         },
     )
     return profile
+
+
+def _hash_email_code(code: str) -> str:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+def _send_old_email_change_code(user, old_email: str, new_email: str, code: str):
+    subject = "Donemmynaija Music — Confirm Your Email Address Change"
+    body = (
+        f"Hello @{user.username},\n\n"
+        f"A request was made to change your account email from {old_email} to {new_email}.\n\n"
+        f"Your verification code is: {code}\n"
+        f"Enter this code on the Update Email tab within {EMAIL_CODE_TTL_MINUTES} minutes to activate {new_email}.\n\n"
+        "If you did not request this change, ignore this email—your current email remains active."
+    )
+    send_mail(
+        subject=subject,
+        message=body,
+        from_email=None,
+        recipient_list=[old_email],
+        fail_silently=False,
+    )
 
 
 def Donemmynaija_discover_view(request):
@@ -107,18 +137,40 @@ def Donemmynaija_album_detail_view(request, album_id):
 
 @require_POST
 def Donemmynaija_signin_view(request):
-    username = (request.POST.get("username") or "").strip().lower()
+    identifier = (request.POST.get("username") or "").strip().lower()
     password = request.POST.get("password") or ""
     next_url = request.POST.get("next") or "/"
 
-    user = authenticate(request, username=username, password=password)
+    if Donemmynaija_BlacklistedIdentity.objects.filter(
+        Q(Donemmynaija_username__iexact=identifier)
+        | Q(Donemmynaija_email__iexact=identifier)
+    ).exists():
+        messages.error(
+            request,
+            "This account has been permanently deactivated and can no longer sign in.",
+        )
+        return redirect(next_url)
+
+    matched_user = User.objects.filter(
+        Q(username__iexact=identifier) | Q(email__iexact=identifier)
+    ).first()
+    lookup_username = matched_user.username if matched_user else identifier
+
+    user = authenticate(request, username=lookup_username, password=password)
     if user is None:
-        messages.error(request, "Invalid username or password.")
+        messages.error(request, "Invalid username/email or password.")
+        return redirect(next_url)
+
+    profile = _get_or_create_profile(user)
+    if not user.is_active or profile.Donemmynaija_is_deactivated:
+        messages.error(
+            request,
+            "This account has been permanently deactivated and can no longer sign in.",
+        )
         return redirect(next_url)
 
     login(request, user)
-    _get_or_create_profile(user)
-    messages.success(request, f"Welcome back, @{username}.")
+    messages.success(request, f"Welcome back, @{profile.Donemmynaija_username}.")
     return redirect(next_url)
 
 
@@ -181,37 +233,242 @@ def Donemmynaija_profile_view(request):
 @login_required
 def Donemmynaija_edit_profile_view(request):
     profile = _get_or_create_profile(request.user)
+    active_tab = (request.POST.get("tab") or request.GET.get("tab") or "basic").strip().lower()
+    current_email = (request.user.email or profile.Donemmynaija_email or "").strip().lower()
+
+    pending_email_req = (
+        Donemmynaija_EmailChangeRequest.objects.filter(
+            Donemmynaija_user=request.user,
+            Donemmynaija_is_used=False,
+            Donemmynaija_expires_at__gt=timezone.now(),
+        )
+        .order_by("-Donemmynaija_created_at")
+        .first()
+    )
 
     if request.method == "POST":
-        display_name = (request.POST.get("display_name") or "").strip()
-        bio = (request.POST.get("bio") or "").strip()
-        country = (request.POST.get("country") or "").strip()
-        city = (request.POST.get("city") or "").strip()
-        primary_genre = (request.POST.get("primary_genre") or "").strip()
+        action = (request.POST.get("action") or "save_basic").strip()
 
-        if display_name:
-            profile.Donemmynaija_display_name = display_name
-        profile.Donemmynaija_bio = bio
-        if country:
-            profile.Donemmynaija_country = country
-        if city:
-            profile.Donemmynaija_city = city
-        if primary_genre:
-            profile.Donemmynaija_primary_genre = primary_genre
+        if action == "save_basic":
+            display_name = (request.POST.get("display_name") or "").strip()
+            bio = (request.POST.get("bio") or "").strip()[:750]
+            country = (request.POST.get("country") or "").strip()
+            city = (request.POST.get("city") or "").strip()
+            primary_genre = (request.POST.get("primary_genre") or "").strip()
 
-        if "avatar" in request.FILES:
-            profile.Donemmynaija_avatar = request.FILES["avatar"]
-        if "banner" in request.FILES:
-            profile.Donemmynaija_banner = request.FILES["banner"]
+            if display_name:
+                profile.Donemmynaija_display_name = display_name
+            profile.Donemmynaija_bio = bio
+            if country:
+                profile.Donemmynaija_country = country
+            if city:
+                profile.Donemmynaija_city = city
+            if primary_genre:
+                profile.Donemmynaija_primary_genre = primary_genre
 
-        profile.save()
-        messages.success(request, "Profile settings updated across all pages.")
-        return redirect("Donemmynaija_edit_profile")
+            profile.Donemmynaija_instagram_url = (request.POST.get("instagram_url") or "").strip()
+            profile.Donemmynaija_facebook_url = (request.POST.get("facebook_url") or "").strip()
+            profile.Donemmynaija_tiktok_url = (request.POST.get("tiktok_url") or "").strip()
+            profile.Donemmynaija_x_url = (request.POST.get("x_url") or "").strip()
+
+            if request.POST.get("remove_avatar") == "1":
+                profile.Donemmynaija_avatar.delete(save=False)
+                profile.Donemmynaija_avatar = None
+            elif "avatar" in request.FILES:
+                profile.Donemmynaija_avatar = request.FILES["avatar"]
+
+            if request.POST.get("remove_banner") == "1":
+                profile.Donemmynaija_banner.delete(save=False)
+                profile.Donemmynaija_banner = None
+            elif "banner" in request.FILES:
+                profile.Donemmynaija_banner = request.FILES["banner"]
+
+            profile.save()
+            messages.success(request, "Profile updated across all pages.")
+            return redirect(f"{request.path}?tab=basic")
+
+        if action == "change_password":
+            current_pw = request.POST.get("current_password") or ""
+            new_pw1 = request.POST.get("new_password1") or ""
+            new_pw2 = request.POST.get("new_password2") or ""
+            if not request.user.check_password(current_pw):
+                messages.error(request, "Current password is incorrect.")
+            elif len(new_pw1) < 8:
+                messages.error(request, "New password must be at least 8 characters.")
+            elif new_pw1 != new_pw2:
+                messages.error(request, "New passwords do not match.")
+            else:
+                request.user.set_password(new_pw1)
+                request.user.save()
+                update_session_auth_hash(request, request.user)
+                messages.success(request, "Password updated.")
+            return redirect(f"{request.path}?tab=password")
+
+        if action == "send_email_code":
+            new_email = (request.POST.get("new_email") or "").strip().lower()
+            if not current_email:
+                messages.error(request, "No previous email address is on file.")
+                return redirect(f"{request.path}?tab=email")
+            if not new_email or "@" not in new_email:
+                messages.error(request, "Enter a valid new email or Gmail address.")
+                return redirect(f"{request.path}?tab=email")
+            if new_email == current_email:
+                messages.error(request, "New email must be different from your current email.")
+                return redirect(f"{request.path}?tab=email")
+            if Donemmynaija_BlacklistedIdentity.objects.filter(
+                Donemmynaija_email__iexact=new_email
+            ).exists():
+                messages.error(request, "That email belonged to a deactivated account and cannot be used.")
+                return redirect(f"{request.path}?tab=email")
+            if User.objects.filter(email__iexact=new_email).exclude(pk=request.user.pk).exists():
+                messages.error(request, "That email address is already registered to another account.")
+                return redirect(f"{request.path}?tab=email")
+
+            code = f"{secrets.randbelow(1000000):06d}"
+            with transaction.atomic():
+                Donemmynaija_EmailChangeRequest.objects.filter(
+                    Donemmynaija_user=request.user,
+                    Donemmynaija_is_used=False,
+                ).update(Donemmynaija_is_used=True)
+                Donemmynaija_EmailChangeRequest.objects.create(
+                    Donemmynaija_user=request.user,
+                    Donemmynaija_old_email=current_email,
+                    Donemmynaija_new_email=new_email,
+                    Donemmynaija_code_hash=_hash_email_code(code),
+                    Donemmynaija_expires_at=timezone.now() + timedelta(minutes=EMAIL_CODE_TTL_MINUTES),
+                )
+
+            try:
+                _send_old_email_change_code(request.user, current_email, new_email, code)
+                messages.success(
+                    request,
+                    f"Verification code sent to your previous email ({current_email}). Enter it below to activate {new_email}.",
+                )
+            except Exception:
+                messages.error(
+                    request,
+                    "Could not send verification email right now. Check your email backend settings and try again.",
+                )
+            return redirect(f"{request.path}?tab=email")
+
+        if action == "verify_email_code":
+            entered_code = (request.POST.get("verification_code") or "").strip()
+            req_obj = (
+                Donemmynaija_EmailChangeRequest.objects.filter(
+                    Donemmynaija_user=request.user,
+                    Donemmynaija_is_used=False,
+                )
+                .order_by("-Donemmynaija_created_at")
+                .first()
+            )
+            if not req_obj:
+                messages.error(request, "No active email change request found. Request a new code first.")
+                return redirect(f"{request.path}?tab=email")
+            if req_obj.is_expired:
+                req_obj.Donemmynaija_is_used = True
+                req_obj.save(update_fields=["Donemmynaija_is_used"])
+                messages.error(request, "That code expired. Request a new verification code.")
+                return redirect(f"{request.path}?tab=email")
+            if req_obj.Donemmynaija_attempts >= req_obj.Donemmynaija_max_attempts:
+                req_obj.Donemmynaija_is_used = True
+                req_obj.save(update_fields=["Donemmynaija_is_used"])
+                messages.error(request, "Too many invalid attempts. Request a new code.")
+                return redirect(f"{request.path}?tab=email")
+
+            if _hash_email_code(entered_code) != req_obj.Donemmynaija_code_hash:
+                req_obj.Donemmynaija_attempts += 1
+                req_obj.save(update_fields=["Donemmynaija_attempts"])
+                remaining = max(0, req_obj.Donemmynaija_max_attempts - req_obj.Donemmynaija_attempts)
+                messages.error(request, f"Invalid code. {remaining} attempt(s) remaining.")
+                return redirect(f"{request.path}?tab=email")
+
+            new_email = req_obj.Donemmynaija_new_email
+            if Donemmynaija_BlacklistedIdentity.objects.filter(
+                Donemmynaija_email__iexact=new_email
+            ).exists() or User.objects.filter(email__iexact=new_email).exclude(pk=request.user.pk).exists():
+                req_obj.Donemmynaija_is_used = True
+                req_obj.save(update_fields=["Donemmynaija_is_used"])
+                messages.error(request, "This email is no longer available.")
+                return redirect(f"{request.path}?tab=email")
+
+            with transaction.atomic():
+                req_obj.Donemmynaija_is_used = True
+                req_obj.save(update_fields=["Donemmynaija_is_used"])
+                request.user.email = new_email
+                request.user.save(update_fields=["email"])
+                profile.Donemmynaija_email = new_email
+                profile.save(update_fields=["Donemmynaija_email"])
+
+            messages.success(request, f"Verified! Your new email address ({new_email}) is now active.")
+            return redirect(f"{request.path}?tab=email")
+
+        if action == "cancel_email_change":
+            Donemmynaija_EmailChangeRequest.objects.filter(
+                Donemmynaija_user=request.user,
+                Donemmynaija_is_used=False,
+            ).update(Donemmynaija_is_used=True)
+            messages.info(request, "Pending email change cancelled.")
+            return redirect(f"{request.path}?tab=email")
+
+        if action == "deactivate_account":
+            confirm_word = (request.POST.get("confirm_word") or "").strip()
+            if confirm_word != "DEACTIVATE":
+                messages.error(
+                    request,
+                    "You must type DEACTIVATE in capital letters to permanently deactivate your account.",
+                )
+                return redirect(f"{request.path}?tab=deactivate")
+
+            user = request.user
+            handle = (profile.Donemmynaija_username or user.username or "").strip().lower()
+            email = (
+                user.email
+                or profile.Donemmynaija_email
+                or f"{handle}@deactivated.local"
+            ).strip().lower()
+
+            with transaction.atomic():
+                Donemmynaija_BlacklistedIdentity.objects.get_or_create(
+                    Donemmynaija_username=handle,
+                    defaults={
+                        "Donemmynaija_email": email,
+                        "Donemmynaija_reason": "user_deactivated",
+                    },
+                )
+                Donemmynaija_ReservedHandle.objects.filter(
+                    Donemmynaija_handle=handle
+                ).update(Donemmynaija_is_active=False)
+
+                profile.Donemmynaija_is_deactivated = True
+                profile.Donemmynaija_deactivated_at = timezone.now()
+                profile.Donemmynaija_monetization_enabled = False
+                profile.Donemmynaija_is_blue_verified = False
+                profile.save(
+                    update_fields=[
+                        "Donemmynaija_is_deactivated",
+                        "Donemmynaija_deactivated_at",
+                        "Donemmynaija_monetization_enabled",
+                        "Donemmynaija_is_blue_verified",
+                    ]
+                )
+
+                user.is_active = False
+                user.set_unusable_password()
+                user.save(update_fields=["is_active", "password"])
+
+            logout(request)
+            messages.info(
+                request,
+                "Your account has been permanently deactivated. Its sign-up and sign-in details can never be used again.",
+            )
+            return redirect("Donemmynaija_discover")
 
     context = {
         "Donemmynaija_active_section": "profile",
+        "Donemmynaija_active_tab": active_tab,
         "Donemmynaija_profile_view_obj": profile,
         "Donemmynaija_genres": Donemmynaija_Genre.objects.all(),
+        "Donemmynaija_pending_email_req": pending_email_req,
     }
     return render(request, "music_app/Donemmynaija_edit_profile.html", context)
 

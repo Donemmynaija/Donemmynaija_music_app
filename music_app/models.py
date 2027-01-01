@@ -113,6 +113,49 @@ class Donemmynaija_ReservedHandle(models.Model):
         return f"@{self.Donemmynaija_handle}"
 
 
+class Donemmynaija_BlacklistedIdentity(models.Model):
+    """Permanently blocks deactivated usernames and emails from signing in or registering again."""
+
+    Donemmynaija_username = models.CharField(max_length=60, unique=True, db_index=True)
+    Donemmynaija_email = models.EmailField(unique=True, db_index=True)
+    Donemmynaija_reason = models.CharField(max_length=160, default="user_deactivated")
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-Donemmynaija_created_at"]
+
+    def __str__(self):
+        return f"@{self.Donemmynaija_username} | {self.Donemmynaija_email}"
+
+
+class Donemmynaija_EmailChangeRequest(models.Model):
+    """Stores a pending email change verified via a code sent to the previous/old email address."""
+
+    Donemmynaija_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_email_change_requests",
+    )
+    Donemmynaija_old_email = models.EmailField()
+    Donemmynaija_new_email = models.EmailField()
+    Donemmynaija_code_hash = models.CharField(max_length=128)
+    Donemmynaija_attempts = models.PositiveSmallIntegerField(default=0)
+    Donemmynaija_max_attempts = models.PositiveSmallIntegerField(default=5)
+    Donemmynaija_expires_at = models.DateTimeField()
+    Donemmynaija_is_used = models.BooleanField(default=False)
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-Donemmynaija_created_at"]
+
+    @property
+    def is_expired(self):
+        return timezone.now() >= self.Donemmynaija_expires_at
+
+    def __str__(self):
+        return f"{self.Donemmynaija_user} -> {self.Donemmynaija_new_email}"
+
+
 class Donemmynaija_Profile(models.Model):
     """Artist/listener profile with light mark, full blue monetization mark, and 3-strike cooldown."""
 
@@ -165,19 +208,16 @@ class Donemmynaija_Profile(models.Model):
         null=True,
     )
 
-    # Social URLs required to match username for monetization verification
     Donemmynaija_instagram_url = models.URLField(blank=True)
     Donemmynaija_facebook_url = models.URLField(blank=True)
     Donemmynaija_tiktok_url = models.URLField(blank=True)
     Donemmynaija_x_url = models.URLField(blank=True)
 
-    # Extracted handles for quick auditing
     Donemmynaija_instagram_handle = models.CharField(max_length=60, blank=True)
     Donemmynaija_facebook_handle = models.CharField(max_length=60, blank=True)
     Donemmynaija_tiktok_handle = models.CharField(max_length=60, blank=True)
     Donemmynaija_x_handle = models.CharField(max_length=60, blank=True)
 
-    # Metrics & payout info
     Donemmynaija_followers_count = models.PositiveIntegerField(default=0)
     Donemmynaija_following_count = models.PositiveIntegerField(default=0)
     Donemmynaija_total_plays = models.PositiveIntegerField(default=0)
@@ -188,7 +228,6 @@ class Donemmynaija_Profile(models.Model):
     )
     Donemmynaija_payoneer_email = models.EmailField(blank=True)
 
-    # Verification & monetization flags
     Donemmynaija_has_light_mark = models.BooleanField(default=True)
     Donemmynaija_is_blue_verified = models.BooleanField(default=False)
     Donemmynaija_monetization_enabled = models.BooleanField(default=False)
@@ -199,10 +238,12 @@ class Donemmynaija_Profile(models.Model):
     )
     Donemmynaija_verified_at = models.DateTimeField(blank=True, null=True)
 
-    # 3-attempt strike & 90-day cooldown tracking
     Donemmynaija_failed_attempts = models.PositiveSmallIntegerField(default=0)
     Donemmynaija_blocked_until = models.DateTimeField(blank=True, null=True)
     Donemmynaija_last_review_note = models.CharField(max_length=255, blank=True)
+
+    Donemmynaija_is_deactivated = models.BooleanField(default=False)
+    Donemmynaija_deactivated_at = models.DateTimeField(blank=True, null=True)
 
     Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
     Donemmynaija_updated_at = models.DateTimeField(auto_now=True)
@@ -371,17 +412,11 @@ class Donemmynaija_Profile(models.Model):
                 f"({', '.join(report['mismatches'])})"
             )
         if not report["songs_ok"]:
-            reasons.append(
-                f"Songs: {report['songs_count']}/{report['songs_required']}"
-            )
+            reasons.append(f"Songs: {report['songs_count']}/{report['songs_required']}")
         if not report["followers_ok"]:
-            reasons.append(
-                f"Followers: {report['followers_count']}/{report['followers_required']}"
-            )
+            reasons.append(f"Followers: {report['followers_count']}/{report['followers_required']}")
         if not report["plays_ok"]:
-            reasons.append(
-                f"Plays: {report['plays_count']}/{report['plays_required']}"
-            )
+            reasons.append(f"Plays: {report['plays_count']}/{report['plays_required']}")
 
         reason_text = "; ".join(reasons)
         self.Donemmynaija_failed_attempts += 1
@@ -412,6 +447,22 @@ class Donemmynaija_Profile(models.Model):
         return f"@{self.Donemmynaija_username}"
 
 
+class Donemmynaija_Genre(models.Model):
+    Donemmynaija_name = models.CharField(max_length=60, unique=True)
+    Donemmynaija_slug = models.SlugField(max_length=70, unique=True, blank=True)
+
+    class Meta:
+        ordering = ["Donemmynaija_name"]
+
+    def save(self, *args, **kwargs):
+        if not self.Donemmynaija_slug:
+            self.Donemmynaija_slug = slugify(self.Donemmynaija_name)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.Donemmynaija_name
+
+
 class Donemmynaija_Follow(models.Model):
     Donemmynaija_follower = models.ForeignKey(
         Donemmynaija_Profile,
@@ -431,20 +482,6 @@ class Donemmynaija_Follow(models.Model):
     def __str__(self):
         return f"@{self.Donemmynaija_follower.Donemmynaija_username} -> @{self.Donemmynaija_artist.Donemmynaija_username}"
 
-class Donemmynaija_Genre(models.Model):
-    Donemmynaija_name = models.CharField(max_length=60, unique=True)
-    Donemmynaija_slug = models.SlugField(max_length=70, unique=True, blank=True)
-
-    class Meta:
-        ordering = ["Donemmynaija_name"]
-
-    def save(self, *args, **kwargs):
-        if not self.Donemmynaija_slug:
-            self.Donemmynaija_slug = slugify(self.Donemmynaija_name)
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.Donemmynaija_name
 
 class Donemmynaija_Album(models.Model):
     Donemmynaija_artist = models.ForeignKey(
@@ -545,7 +582,6 @@ class Donemmynaija_Track(models.Model):
                 .get("total")
                 or 0
             )
-            # Estimated illustrative royalty rate ($0.003/play) for monetized artists
             artist = self.Donemmynaija_artist
             if artist.Donemmynaija_monetization_enabled:
                 artist.Donemmynaija_estimated_revenue_usd = round(total * 0.003, 2)

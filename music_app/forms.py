@@ -4,13 +4,12 @@ from urllib.parse import urlparse
 from django import forms
 from django.contrib.auth.models import User
 
-from .models import Donemmynaija_Profile
+from .models import Donemmynaija_BlacklistedIdentity, Donemmynaija_Profile
 
 LOWERCASE_USERNAME_RE = re.compile(r"^[a-z]+$")
 
 
 def extract_social_handle(url_or_handle: str) -> str:
-    """Extract a normalized lowercase handle from a social profile/page URL."""
     raw = (url_or_handle or "").strip()
     if not raw:
         return ""
@@ -49,6 +48,12 @@ class Donemmynaija_SignupForm(forms.Form):
             raise forms.ValidationError(
                 "Username must use lowercase letters only (a-z), with no uppercase, numbers, or symbols."
             )
+        if Donemmynaija_BlacklistedIdentity.objects.filter(
+            Donemmynaija_username__iexact=raw
+        ).exists():
+            raise forms.ValidationError(
+                "This username belonged to a deactivated account and cannot be used again."
+            )
         if (
             User.objects.filter(username__iexact=raw).exists()
             or Donemmynaija_Profile.objects.filter(
@@ -59,6 +64,18 @@ class Donemmynaija_SignupForm(forms.Form):
                 f"The username '{raw}' is already taken and cannot be used by anyone else."
             )
         return raw
+
+    def clean_email(self):
+        email = (self.cleaned_data.get("email") or "").strip().lower()
+        if Donemmynaija_BlacklistedIdentity.objects.filter(
+            Donemmynaija_email__iexact=email
+        ).exists():
+            raise forms.ValidationError(
+                "This email address belonged to a deactivated account and cannot be used again."
+            )
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("An account with this email already exists.")
+        return email
 
     def clean(self):
         cleaned = super().clean()

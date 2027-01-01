@@ -3,61 +3,314 @@
 {% block title %}Edit Profile — Donemmynaija Music{% endblock %}
 
 {% block content %}
-{% with p=Donemmynaija_profile_view_obj %}
-<section class="Donemmynaija_upload_stage">
-  <div class="Donemmynaija_upload_header">
-    <div class="Donemmynaija_eyebrow">ACCOUNT CUSTOMIZATION</div>
-    <h1>Edit Profile</h1>
-    <p>Update your avatar, banner, bio, and stage details for <strong>@{{ p.Donemmynaija_username }}</strong>.</p>
-  </div>
+{% with p=Donemmynaija_profile_view_obj tab=Donemmynaija_active_tab pending=Donemmynaija_pending_email_req %}
+<section class="Donemmynaija_pro_profile">
+  <div class="Donemmynaija_pro_hero">
+    <div class="Donemmynaija_pro_banner">
+      {% if p.Donemmynaija_banner %}
+        <img src="{{ p.Donemmynaija_banner.url }}" alt="Banner for @{{ p.Donemmynaija_username }}" />
+      {% else %}
+        <div class="Donemmynaija_pro_banner_fallback"></div>
+      {% endif %}
+      <div class="Donemmynaija_pro_banner_overlay"></div>
+    </div>
 
-  <div class="Donemmynaija_upload_box">
-    <form method="post" enctype="multipart/form-data" class="Donemmynaija_form">
-      {% csrf_token %}
-
-      <label>Display Name
-        <input type="text" name="display_name" value="{{ p.Donemmynaija_display_name }}" placeholder="Your display name" />
-      </label>
-
-      <label>Primary Genre
-        <select name="primary_genre">
-          {% for g in Donemmynaija_genres %}
-            <option value="{{ g.Donemmynaija_name }}" {% if p.Donemmynaija_primary_genre == g.Donemmynaija_name %}selected{% endif %}>
-              {{ g.Donemmynaija_name }}
-            </option>
-          {% empty %}
-            <option value="{{ p.Donemmynaija_primary_genre|default:'Afrobeats' }}" selected>{{ p.Donemmynaija_primary_genre|default:"Afrobeats" }}</option>
-          {% endfor %}
-        </select>
-      </label>
-
-      <label>Country
-        <input type="text" name="country" value="{{ p.Donemmynaija_country }}" placeholder="Nigeria" />
-      </label>
-
-      <label>City
-        <input type="text" name="city" value="{{ p.Donemmynaija_city }}" placeholder="Lagos" />
-      </label>
-
-      <label>Profile Picture (appears across the top bar immediately)
-        <input type="file" name="avatar" accept="image/*" />
-      </label>
-
-      <label>Banner Image
-        <input type="file" name="banner" accept="image/*" />
-      </label>
-
-      <label>Bio
-        <textarea name="bio" rows="4" class="Donemmynaija_textarea" placeholder="Tell listeners about your sound...">{{ p.Donemmynaija_bio }}</textarea>
-      </label>
+    <div class="Donemmynaija_pro_header_row">
+      <div class="Donemmynaija_pro_identity">
+        <div class="Donemmynaija_pro_avatar_ring">
+          {% if p.Donemmynaija_avatar %}
+            <img src="{{ p.Donemmynaija_avatar.url }}" alt="{{ p.Donemmynaija_display_name }}" />
+          {% else %}
+            <div class="Donemmynaija_cover_placeholder Donemmynaija_pro_avatar_txt">{{ p.Donemmynaija_initials }}</div>
+          {% endif %}
+        </div>
+        <div>
+          <div class="Donemmynaija_pro_name_line">
+            <h1>{{ p.Donemmynaija_display_name|default:p.Donemmynaija_username }}</h1>
+            <span class="Donemmynaija_pro_badge">@{{ p.Donemmynaija_username }}</span>
+          </div>
+          <div class="Donemmynaija_pro_handle">{{ user.email|default:p.Donemmynaija_email }}</div>
+        </div>
+      </div>
 
       <div class="Donemmynaija_pro_actions">
-        <button type="submit" class="Donemmynaija_btn_primary">Save Profile Settings</button>
-        <a href="{% url 'Donemmynaija_profile' %}" class="Donemmynaija_ghost_btn">Back to Profile</a>
+        <a href="{% url 'Donemmynaija_profile' %}" class="Donemmynaija_ghost_btn">View Profile</a>
         <a href="{% url 'Donemmynaija_artist_dashboard' %}" class="Donemmynaija_ghost_btn">Artist Dashboard</a>
       </div>
-    </form>
+    </div>
+
+    <div class="Donemmynaija_settings_tabs" role="tablist">
+      <a href="?tab=basic" class="Donemmynaija_settings_tab {% if tab == 'basic' %}is-active{% endif %}">Basic Information</a>
+      <a href="?tab=password" class="Donemmynaija_settings_tab {% if tab == 'password' %}is-active{% endif %}">Change Password</a>
+      <a href="?tab=email" class="Donemmynaija_settings_tab {% if tab == 'email' %}is-active{% endif %}">Update Email</a>
+      <a href="?tab=deactivate" class="Donemmynaija_settings_tab is-danger {% if tab == 'deactivate' %}is-active{% endif %}">Deactivate Account</a>
+    </div>
+  </div>
+
+  {% if tab == "password" %}
+    <div class="Donemmynaija_upload_box">
+      <h2>Change Password</h2>
+      <form method="post" class="Donemmynaija_form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="change_password" />
+        <input type="hidden" name="tab" value="password" />
+        <div class="Donemmynaija_field">
+          <label for="id_current_password">Current Password</label>
+          <input id="id_current_password" type="password" name="current_password" required />
+        </div>
+        <div class="Donemmynaija_field">
+          <label for="id_new_password1">New Password</label>
+          <input id="id_new_password1" type="password" name="new_password1" required />
+        </div>
+        <div class="Donemmynaija_field">
+          <label for="id_new_password2">Confirm New Password</label>
+          <input id="id_new_password2" type="password" name="new_password2" required />
+        </div>
+        <button type="submit" class="Donemmynaija_btn_primary">Update Password</button>
+      </form>
+    </div>
+
+  {% elif tab == "email" %}
+    <div class="Donemmynaija_upload_box">
+      <h2>Update Email or Gmail Address</h2>
+      <p class="Donemmynaija_card_submeta">
+        Current / previous email: <strong>{{ user.email|default:p.Donemmynaija_email }}</strong>.
+        A 6-digit verification code must be sent to your previous email and entered below before the new address activates.
+      </p>
+
+      <form method="post" class="Donemmynaija_form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="send_email_code" />
+        <input type="hidden" name="tab" value="email" />
+        <div class="Donemmynaija_field">
+          <label for="id_new_email">New Email or Gmail Address</label>
+          <input
+            id="id_new_email"
+            type="email"
+            name="new_email"
+            value="{% if pending %}{{ pending.Donemmynaija_new_email }}{% endif %}"
+            placeholder="newaddress@gmail.com"
+            required
+          />
+        </div>
+        <div class="Donemmynaija_pro_actions">
+          <button type="submit" class="Donemmynaija_btn_primary">
+            {% if pending %}Resend Code to Previous Email{% else %}Send Code to Previous Email{% endif %}
+          </button>
+        </div>
+      </form>
+
+      {% if pending %}
+        <hr style="border:0;border-top:1px solid var(--Donemmynaija_border);margin:20px 0;" />
+        <div class="Donemmynaija_existing_box">
+          <div class="Donemmynaija_existing_title">Pending Email Verification</div>
+          <div class="Donemmynaija_existing_row">
+            <span>Code sent to: <strong>{{ pending.Donemmynaija_old_email }}</strong></span>
+            <span>Activating: <strong>{{ pending.Donemmynaija_new_email }}</strong></span>
+          </div>
+        </div>
+
+        <form method="post" class="Donemmynaija_form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="verify_email_code" />
+          <input type="hidden" name="tab" value="email" />
+          <div class="Donemmynaija_field">
+            <label for="id_verification_code">6-Digit Code from Previous Email</label>
+            <input
+              id="id_verification_code"
+              type="text"
+              name="verification_code"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              autocomplete="one-time-code"
+              placeholder="000000"
+              required
+            />
+          </div>
+          <div class="Donemmynaija_pro_actions">
+            <button type="submit" class="Donemmynaija_btn_primary">Verify &amp; Activate New Email</button>
+          </div>
+        </form>
+
+        <form method="post" class="Donemmynaija_inline_form" style="margin-top:10px;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="cancel_email_change" />
+          <input type="hidden" name="tab" value="email" />
+          <button type="submit" class="Donemmynaija_ghost_btn">Cancel Pending Change</button>
+        </form>
+      {% endif %}
+    </div>
+
+  {% elif tab == "deactivate" %}
+    <div class="Donemmynaija_upload_box Donemmynaija_danger_card">
+      <h2>Deactivate Account</h2>
+      <p class="Donemmynaija_auth_sub">
+        Deactivating permanently disables <strong>@{{ p.Donemmynaija_username }}</strong> and <strong>{{ user.email }}</strong>.
+        Those credentials can never be used to sign in or register again.
+      </p>
+      <button type="button" class="Donemmynaija_danger_btn" id="Donemmynaija_open_deactivate_modal">
+        Deactivate Account
+      </button>
+    </div>
+
+  {% else %}
+    <div class="Donemmynaija_upload_box">
+      <form method="post" enctype="multipart/form-data" class="Donemmynaija_form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_basic" />
+        <input type="hidden" name="tab" value="basic" />
+
+        <div class="Donemmynaija_settings_grid_2">
+          <div class="Donemmynaija_field">
+            <label for="id_display_name">Display Name</label>
+            <input id="id_display_name" type="text" name="display_name" value="{{ p.Donemmynaija_display_name }}" required />
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_primary_genre">Primary Genre</label>
+            <select id="id_primary_genre" name="primary_genre">
+              {% for g in Donemmynaija_genres %}
+                <option value="{{ g.Donemmynaija_name }}" {% if p.Donemmynaija_primary_genre == g.Donemmynaija_name %}selected{% endif %}>
+                  {{ g.Donemmynaija_name }}
+                </option>
+              {% empty %}
+                <option value="{{ p.Donemmynaija_primary_genre|default:'Afrobeats' }}" selected>{{ p.Donemmynaija_primary_genre|default:"Afrobeats" }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="Donemmynaija_settings_grid_2">
+          <div class="Donemmynaija_field">
+            <label for="id_country">Country</label>
+            <input id="id_country" type="text" name="country" value="{{ p.Donemmynaija_country }}" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_city">City</label>
+            <input id="id_city" type="text" name="city" value="{{ p.Donemmynaija_city }}" />
+          </div>
+        </div>
+
+        <div class="Donemmynaija_settings_grid_2">
+          <div class="Donemmynaija_field">
+            <label for="id_avatar">Avatar Image (shows everywhere on top)</label>
+            <input id="id_avatar" type="file" name="avatar" accept="image/*" />
+            {% if p.Donemmynaija_avatar %}
+              <label class="Donemmynaija_check_inline"><input type="checkbox" name="remove_avatar" value="1" /> Remove current avatar</label>
+            {% endif %}
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_banner">Banner Image</label>
+            <input id="id_banner" type="file" name="banner" accept="image/*" />
+            {% if p.Donemmynaija_banner %}
+              <label class="Donemmynaija_check_inline"><input type="checkbox" name="remove_banner" value="1" /> Remove current banner</label>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="Donemmynaija_field">
+          <label for="id_bio">Short Biography (up to 750 chars)</label>
+          <textarea id="id_bio" name="bio" rows="4" maxlength="750" placeholder="Tell listeners about your sound...">{{ p.Donemmynaija_bio }}</textarea>
+        </div>
+
+        <div class="Donemmynaija_settings_grid_2">
+          <div class="Donemmynaija_field">
+            <label for="id_ig">Instagram URL</label>
+            <input id="id_ig" type="url" name="instagram_url" value="{{ p.Donemmynaija_instagram_url }}" placeholder="https://instagram.com/{{ p.Donemmynaija_username }}" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_fb">Facebook Page URL</label>
+            <input id="id_fb" type="url" name="facebook_url" value="{{ p.Donemmynaija_facebook_url }}" placeholder="https://facebook.com/{{ p.Donemmynaija_username }}" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_tt">TikTok URL</label>
+            <input id="id_tt" type="url" name="tiktok_url" value="{{ p.Donemmynaija_tiktok_url }}" placeholder="https://tiktok.com/@{{ p.Donemmynaija_username }}" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_x">X (Twitter) URL</label>
+            <input id="id_x" type="url" name="x_url" value="{{ p.Donemmynaija_x_url }}" placeholder="https://x.com/{{ p.Donemmynaija_username }}" />
+          </div>
+        </div>
+
+        <div class="Donemmynaija_pro_actions">
+          <button type="submit" class="Donemmynaija_btn_primary">Update Profile</button>
+          <a href="{% url 'Donemmynaija_profile' %}" class="Donemmynaija_ghost_btn">Cancel</a>
+        </div>
+      </form>
+    </div>
+  {% endif %}
+
+  <!-- Confirmation Modal: Requires typing DEACTIVATE -->
+  <div class="Donemmynaija_auth_backdrop" id="Donemmynaija_deactivate_modal" style="display:none;" aria-hidden="true">
+    <div class="Donemmynaija_auth_dialog">
+      <button type="button" class="Donemmynaija_auth_close" id="Donemmynaija_close_deactivate_modal" aria-label="Close">&times;</button>
+      <h2 class="Donemmynaija_danger_title">Confirm Account Deactivation</h2>
+      <p class="Donemmynaija_auth_sub">
+        This action cannot be undone. Type <strong>DEACTIVATE</strong> below to permanently deactivate
+        <strong>@{{ p.Donemmynaija_username }}</strong> and block its sign-up/sign-in details forever.
+      </p>
+      <form method="post" class="Donemmynaija_form" id="Donemmynaija_deactivate_form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="deactivate_account" />
+        <input type="hidden" name="tab" value="deactivate" />
+        <div class="Donemmynaija_field">
+          <label for="id_confirm_deactivate">Type DEACTIVATE to confirm</label>
+          <input
+            id="id_confirm_deactivate"
+            type="text"
+            name="confirm_word"
+            autocomplete="off"
+            placeholder="DEACTIVATE"
+            required
+          />
+        </div>
+        <div class="Donemmynaija_pro_actions">
+          <button type="submit" class="Donemmynaija_danger_btn Donemmynaija_btn_block" id="Donemmynaija_submit_deactivate" disabled>
+            Permanently Deactivate Account
+          </button>
+          <button type="button" class="Donemmynaija_ghost_btn Donemmynaija_btn_block" id="Donemmynaija_cancel_deactivate">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 </section>
+
+<script>
+  (function () {
+    const modal = document.getElementById("Donemmynaija_deactivate_modal");
+    const openBtn = document.getElementById("Donemmynaija_open_deactivate_modal");
+    const closeBtn = document.getElementById("Donemmynaija_close_deactivate_modal");
+    const cancelBtn = document.getElementById("Donemmynaija_cancel_deactivate");
+    const input = document.getElementById("id_confirm_deactivate");
+    const submitBtn = document.getElementById("Donemmynaija_submit_deactivate");
+
+    function setOpen(open) {
+      if (!modal) return;
+      modal.style.display = open ? "flex" : "none";
+      modal.setAttribute("aria-hidden", open ? "false" : "true");
+      if (open && input) {
+        input.value = "";
+        if (submitBtn) submitBtn.disabled = true;
+        input.focus();
+      }
+    }
+
+    if (openBtn) openBtn.addEventListener("click", () => setOpen(true));
+    if (closeBtn) closeBtn.addEventListener("click", () => setOpen(false));
+    if (cancelBtn) cancelBtn.addEventListener("click", () => setOpen(false));
+    if (modal) {
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) setOpen(false);
+      });
+    }
+    if (input && submitBtn) {
+      input.addEventListener("input", () => {
+        submitBtn.disabled = input.value.trim() !== "DEACTIVATE";
+      });
+    }
+  })();
+</script>
 {% endwith %}
 {% endblock %}
