@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
@@ -11,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .emails import send_upload_congratulations_email
 from .forms import (
     Donemmynaija_MonetizationVerificationForm,
     Donemmynaija_SignupForm,
@@ -24,6 +26,7 @@ from .models import (
     Donemmynaija_TrackComment,
     Donemmynaija_TrackLike,
 )
+from .upload_validators import validate_3000_cover_image, validate_wav_audio
 
 
 def _get_or_create_profile(user):
@@ -343,48 +346,100 @@ def Donemmynaija_upload_view(request):
         genre = (request.POST.get("genre") or "Afrobeats").strip()
         featured = (request.POST.get("featured") or "").strip()
         producer = (request.POST.get("producer") or "").strip()
+        cover_file = request.FILES.get("cover_file")
 
         if not title:
             messages.error(request, "Please enter a title.")
             return redirect("Donemmynaija_upload")
 
+        try:
+            validate_3000_cover_image(cover_file)
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+            return redirect("Donemmynaija_upload")
+
         if upload_type == "album":
-            album = Donemmynaija_Album.objects.create(
-                Donemmynaija_artist=profile,
-                Donemmynaija_title=title,
-                Donemmynaija_genre=genre,
-                Donemmynaija_release_type=(request.POST.get("release_type") or "EP").strip(),
-                Donemmynaija_cover_file=request.FILES.get("cover_file"),
-            )
             ep_titles = request.POST.getlist("ep_track_title")
             ep_feats = request.POST.getlist("ep_track_featured")
             ep_prods = request.POST.getlist("ep_track_producer")
             ep_audios = request.FILES.getlist("ep_track_audio")
             ep_covers = request.FILES.getlist("ep_track_cover")
+
+            prepared_tracks = []
             for idx, track_title in enumerate(ep_titles):
                 clean_title = (track_title or "").strip()
                 if not clean_title:
                     continue
-                Donemmynaija_Track.objects.create(
-                    Donemmynaija_artist=profile,
-                    Donemmynaija_album=album,
-                    Donemmynaija_title=clean_title,
-                    Donemmynaija_kind=Donemmynaija_Track.UploadKind.ALBUM_TRACK,
-                    Donemmynaija_genre=genre,
-                    Donemmynaija_featured=ep_feats[idx].strip() if idx < len(ep_feats) else "",
-                    Donemmynaija_producer=ep_prods[idx].strip() if idx < len(ep_prods) else producer,
-                    Donemmynaija_audio_file=ep_audios[idx] if idx < len(ep_audios) else None,
-                    Donemmynaija_cover_file=ep_covers[idx] if idx < len(ep_covers) else album.Donemmynaija_cover_file,
-                    Donemmynaija_is_album_track=True,
+                audio_file = ep_audios[idx] if idx < len(ep_audios) else None
+                track_cover = ep_covers[idx] if idx < len(ep_covers) and ep_covers[idx] else cover_file
+                try:
+                    validate_wav_audio(audio_file)
+                    if idx < len(ep_covers) and ep_covers[idx]:
+                        validate_3000_cover_image(ep_covers[idx])
+                except ValidationError as exc:
+                    messages.error(request, f"Track '{clean_title}': {exc.message}")
+                    return redirect("Donemmynaija_upload")
+
+                prepared_tracks.append(
+                    (
+                        clean_title,
+                        ep_feats[idx].strip() if idx < len(ep_feats) else "",
+                        ep_prods[idx].strip() if idx < len(ep_prods) else producer,
+                        audio_file,
+                        track_cover,
+                    )
                 )
-            messages.success(request, f"Published release '{title}'.")
+
+            if not prepared_tracks:
+                messages.error(request, "Add at least one EP/Album track with a WAV audio file.")
+                return redirect("Donemmynaija_upload")
+
+            with transaction.atomic():
+                album = Donemmynaija_Album.objects.create(
+                    Donemmynaija_artist=profile,
+                    Donemmynaija_title=title,
+                    Donemmynaija_genre=genre,
+                    Donemmynaija_release_type=(request.POST.get("release_type") or "EP").strip(),
+                    Donemmynaija_cover_file=cover_file,
+                )
+                for clean_title, feat, prod, audio_file, track_cover in prepared_tracks:
+                    Donemmynaija_Track.objects.create(
+                        Donemmynaija_artist=profile,
+                        Donemmynaija_album=album,
+                        Donemmynaija_title=clean_title,
+                        Donemmynaija_kind=Donemmynaija_Track.UploadKind.ALBUM_TRACK,
+                        Donemmynaija_genre=genre,
+                        Donemmynaija_featured=feat,
+                        Donemmynaija_producer=prod,
+                        Donemmynaija_audio_file=audio_file,
+                        Donemmynaija_cover_file=track_cover,
+                        Donemmynaija_is_album_track=True,
+                    )
+
+            send_upload_congratulations_email(
+                request.user, profile, "Album / EP", title, track_count=len(prepared_tracks)
+            )
+            messages.success(
+                request,
+                f"Congratulations! Your Album / EP '{title}' is published and a confirmation email was sent.",
+            )
             return redirect("Donemmynaija_album_detail", album_id=album.pk)
 
+        audio_file = request.FILES.get("audio_file")
+        try:
+            validate_wav_audio(audio_file)
+        except ValidationError as exc:
+            messages.error(request, exc.message)
+            return redirect("Donemmynaija_upload")
+
+        is_non_musical = upload_type == "non_musical"
         kind = (
             Donemmynaija_Track.UploadKind.NON_MUSICAL
-            if upload_type == "non_musical"
+            if is_non_musical
             else Donemmynaija_Track.UploadKind.SONG
         )
+        release_label = "Non-Musical" if is_non_musical else "Song"
+
         Donemmynaija_Track.objects.create(
             Donemmynaija_artist=profile,
             Donemmynaija_title=title,
@@ -392,11 +447,15 @@ def Donemmynaija_upload_view(request):
             Donemmynaija_genre=genre,
             Donemmynaija_featured=featured,
             Donemmynaija_producer=producer,
-            Donemmynaija_audio_file=request.FILES.get("audio_file"),
-            Donemmynaija_cover_file=request.FILES.get("cover_file"),
+            Donemmynaija_audio_file=audio_file,
+            Donemmynaija_cover_file=cover_file,
             Donemmynaija_is_album_track=False,
         )
-        messages.success(request, f"Uploaded '{title}'.")
+        send_upload_congratulations_email(request.user, profile, release_label, title, track_count=1)
+        messages.success(
+            request,
+            f"Congratulations! Your {release_label} '{title}' is submitted and a confirmation email was sent.",
+        )
         return redirect("Donemmynaija_profile")
 
     context = {

@@ -1,140 +1,204 @@
 from django.conf import settings
-from django.core.mail import send_mail
-
-FROM_EMAIL = getattr(
-    settings,
-    "DEFAULT_FROM_EMAIL",
-    "Donemmynaija Music <music@donemmynaijamusic.com>",
-)
+from django.core.mail import EmailMultiAlternatives
 
 
-def Donemmynaija_user_email(user):
-    if not user:
-        return ""
-    profile = getattr(user, "Donemmynaija_profile", None)
-    email = (user.email or "").strip()
-    if not email and profile:
-        email = (profile.Donemmynaija_email or "").strip()
-    return email
+def _site_brand_name() -> str:
+    return getattr(settings, "DONEMMYNAIJA_BRAND_NAME", "Donemmynaija Music")
 
 
-def Donemmynaija_send_email(recipient, subject, message):
-    recipient = (recipient or "").strip()
+def _from_email() -> str:
+    return getattr(settings, "DEFAULT_FROM_EMAIL", "adeyemie90@yahoo.com")
+
+
+def _resolve_recipient(user, profile) -> str:
+    if profile and getattr(profile, "Donemmynaija_email", ""):
+        email = profile.Donemmynaija_email.strip()
+        if email:
+            return email
+    if user and getattr(user, "email", ""):
+        return user.email.strip()
+    return ""
+
+
+def _verification_label(profile) -> str:
+    if profile and getattr(profile, "Donemmynaija_verification_tier", "") == "full_blue":
+        return "Full Blue Mark (Monetized)"
+    return "Light Mark (Free Streaming)"
+
+
+def _send_dual_email(
+    recipient: str,
+    subject: str,
+    text_body: str,
+    heading: str,
+    paragraphs: list[str],
+    highlights: list[tuple[str, str]] | None = None,
+) -> bool:
     if not recipient:
         return False
-    send_mail(
-        subject=subject,
-        message=message,
-        from_email=FROM_EMAIL,
-        recipient_list=[recipient],
-        fail_silently=True,
+
+    brand = _site_brand_name()
+    highlight_rows_html = ""
+    if highlights:
+        rows = "".join(
+            f"<tr>"
+            f"<td style='padding:6px 10px;color:#94a3b8;border-bottom:1px solid #1e3159;'>{label}</td>"
+            f"<td style='padding:6px 10px;color:#f1f5f9;font-weight:600;border-bottom:1px solid #1e3159;'>{value}</td>"
+            f"</tr>"
+            for label, value in highlights
+        )
+        highlight_rows_html = (
+            f"<table style='width:100%;border-collapse:collapse;margin:14px 0;background:#080c16;border-radius:8px;'>"
+            f"{rows}</table>"
+        )
+
+    body_html = "".join(
+        f"<p style='margin:0 0 12px;line-height:1.55;color:#cbd5e1;'>{line}</p>"
+        for line in paragraphs
     )
+
+    html_body = (
+        f"<div style='font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;"
+        f"background:#080c16;color:#f1f5f9;padding:24px;'>"
+        f"<div style='max-width:560px;margin:0 auto;background:#0e1629;"
+        f"border:1px solid #1e3159;border-radius:14px;padding:24px;'>"
+        f"<div style='font-size:12px;letter-spacing:0.08em;color:#38bdf8;font-weight:700;'>{brand.upper()}</div>"
+        f"<h2 style='margin:8px 0 14px;font-size:20px;color:#ffffff;'>{heading}</h2>"
+        f"{body_html}"
+        f"{highlight_rows_html}"
+        f"<p style='margin:18px 0 0;font-size:12px;color:#94a3b8;'>"
+        f"Developed by Donemmynaija Software Development &copy; 2015&ndash;2027"
+        f"</p></div></div>"
+    )
+
+    message = EmailMultiAlternatives(
+        subject=subject,
+        body=text_body,
+        from_email=_from_email(),
+        to=[recipient],
+    )
+    message.attach_alternative(html_body, "text/html")
+    message.send(fail_silently=True)
     return True
 
 
-def Donemmynaija_send_welcome_email(user):
-    email = Donemmynaija_user_email(user)
-    subject = "Welcome to Donemmynaija Music!"
-    body = (
-        f"Hi @{user.username},\n\n"
-        "Welcome to Donemmynaija Music. Your account is now active.\n"
-        "You can upload singles, multi-track EPs/Albums, tag featured artists, "
-        "and track your 500-play milestones from your Artist Dashboard.\n\n"
-        "— Donemmynaija Music Team (music@donemmynaijamusic.com)"
+def send_upload_congratulations_email(
+    user,
+    profile,
+    release_label: str,
+    title: str,
+    track_count: int = 1,
+) -> bool:
+    recipient = _resolve_recipient(user, profile)
+    if not recipient:
+        return False
+
+    handle = f"@{profile.Donemmynaija_username}"
+    display_name = profile.Donemmynaija_display_name or handle
+    tier_label = _verification_label(profile)
+
+    if release_label == "Album / EP":
+        summary_line = f"Release: {title} ({release_label}, {track_count} track(s))"
+    else:
+        summary_line = f"Title: {title} ({release_label})"
+
+    subject = f"Congratulations! Your {release_label} '{title}' is live on {_site_brand_name()}"
+    text_body = (
+        f"Hello {display_name},\n\n"
+        f"Congratulations! Your submission has been successfully uploaded to {_site_brand_name()}.\n"
+        f"{summary_line}\n"
+        f"Artist Handle: {handle}\n"
+        f"Verification Status: {tier_label}\n\n"
+        f"Thank you for sharing your work with the community.\n\n"
+        f"— {_site_brand_name()}"
     )
-    return Donemmynaija_send_email(email, subject, body)
 
-
-def Donemmynaija_send_signin_email(user, client_ip=""):
-    email = Donemmynaija_user_email(user)
-    ip_line = f"IP Address: {client_ip}\n" if client_ip else ""
-    subject = "New Sign-In Alert — Donemmynaija Music"
-    body = (
-        f"Hi @{user.username},\n\n"
-        "We noticed a sign-in to your Donemmynaija Music account.\n"
-        f"{ip_line}"
-        "If this was not you, please reset your password immediately.\n\n"
-        "— Donemmynaija Music Team (music@donemmynaijamusic.com)"
+    return _send_dual_email(
+        recipient=recipient,
+        subject=subject,
+        text_body=text_body,
+        heading=f"Congratulations, {display_name}!",
+        paragraphs=[
+            f"Your {release_label} submission has been successfully uploaded and is now live on {_site_brand_name()}.",
+            "Your WAV audio and 3000px x 3000px cover artwork passed validation.",
+        ],
+        highlights=[
+            ("Title", title),
+            ("Type", f"{release_label} ({track_count} track)" if release_label == "Album / EP" else release_label),
+            ("Artist Handle", handle),
+            ("Verification Tier", tier_label),
+        ],
     )
-    return Donemmynaija_send_email(email, subject, body)
 
 
-def Donemmynaija_send_track_upload_email(track):
-    email = Donemmynaija_user_email(track.Donemmynaija_uploader)
-    feat = (
-        f" feat. {track.Donemmynaija_featured_display}"
-        if track.Donemmynaija_featured_display
-        else ""
+def send_signup_welcome_email(user, profile) -> bool:
+    recipient = _resolve_recipient(user, profile)
+    if not recipient:
+        return False
+
+    handle = f"@{profile.Donemmynaija_username}"
+    subject = f"Welcome to {_site_brand_name()}, {handle}"
+    text_body = (
+        f"Hello {handle},\n\n"
+        f"Your {_site_brand_name()} account is ready.\n"
+        f"You start with the Light Verification Mark for free streaming and uploads.\n"
+        f"Full Blue Mark monetization is optional inside your Artist Dashboard.\n\n"
+        f"— {_site_brand_name()}"
     )
-    prod = f"\nProduced by: {track.Donemmynaija_produced_by}" if track.Donemmynaija_produced_by else ""
-    subject = f"Published: {track.Donemmynaija_title} — Donemmynaija Music"
-    body = (
-        f"Hi {track.Donemmynaija_artist},\n\n"
-        f"Your {track.get_Donemmynaija_upload_type_display().lower()} is now live:\n"
-        f"Title: {track.Donemmynaija_title}{feat}{prod}\n\n"
-        "— Donemmynaija Music Team (music@donemmynaijamusic.com)"
+
+    return _send_dual_email(
+        recipient=recipient,
+        subject=subject,
+        text_body=text_body,
+        heading="Welcome to Donemmynaija Music",
+        paragraphs=[
+            f"Your handle {handle} is permanently reserved under your account.",
+            "You can stream immediately with the Light Mark, or apply for monetization later in Artist Dashboard.",
+        ],
+        highlights=[
+            ("Handle", handle),
+            ("Initial Mark", "Light Mark (Free Streaming)"),
+        ],
     )
-    return Donemmynaija_send_email(email, subject, body)
 
 
-def Donemmynaija_send_album_upload_email(album, track_count):
-    email = Donemmynaija_user_email(album.Donemmynaija_uploader)
-    feat = (
-        f"\nOverall Featuring: {album.Donemmynaija_featured_summary}"
-        if album.Donemmynaija_featured_summary
-        else ""
-    )
-    subject = f"EP/Album Published: {album.Donemmynaija_title} — Donemmynaija Music"
-    body = (
-        f"Hi {album.Donemmynaija_artist},\n\n"
-        f"Your EP/Album '{album.Donemmynaija_title}' is now live with {track_count} tracks."
-        f"{feat}\n\n"
-        "— Donemmynaija Music Team (music@donemmynaijamusic.com)"
-    )
-    return Donemmynaija_send_email(email, subject, body)
+def send_verification_status_email(user, profile, approved: bool, reason: str) -> bool:
+    recipient = _resolve_recipient(user, profile)
+    if not recipient:
+        return False
 
+    handle = f"@{profile.Donemmynaija_username}"
+    if approved:
+        subject = f"Approved! Full Blue Mark & Monetization Active ({handle})"
+        heading = "Monetization & Full Blue Mark Approved"
+        intro = "Your social handles and stream thresholds passed verification."
+    else:
+        subject = f"Verification Update for {handle}"
+        heading = "Monetization Verification Update"
+        intro = "Your monetization verification attempt could not be approved."
 
-def Donemmynaija_send_follower_email(creator_user, follower_user):
-    email = Donemmynaija_user_email(creator_user)
-    follower_profile = getattr(follower_user, "Donemmynaija_profile", None)
-    follower_name = (
-        follower_profile.Donemmynaija_display_name
-        if follower_profile
-        else follower_user.username
+    text_body = (
+        f"Hello {handle},\n\n"
+        f"{intro}\n"
+        f"Details: {reason}\n"
+        f"Attempts Used: {profile.Donemmynaija_failed_attempts} / {profile.MAX_VERIFICATION_ATTEMPTS}\n\n"
+        f"— {_site_brand_name()}"
     )
-    subject = f"New Follower: {follower_name} — Donemmynaija Music"
-    body = (
-        f"Hi @{creator_user.username},\n\n"
-        f"{follower_name} (@{follower_user.username}) just followed your Donemmynaija Music profile.\n\n"
-        "— Donemmynaija Music Team (music@donemmynaijamusic.com)"
-    )
-    return Donemmynaija_send_email(email, subject, body)
 
+    highlights = [
+        ("Handle", handle),
+        ("Status", profile.get_Donemmynaija_monetization_status_display()),
+        ("Attempts Used", f"{profile.Donemmynaija_failed_attempts} / {profile.MAX_VERIFICATION_ATTEMPTS}"),
+        ("Details", reason),
+    ]
+    if profile.Donemmynaija_blocked_until:
+        highlights.append(("Cooldown Until", f"{profile.Donemmynaija_blocked_until:%Y-%m-%d %H:%M}"))
 
-def Donemmynaija_send_milestone_email(user, item_title, plays, milestone):
-    email = Donemmynaija_user_email(user)
-    subject = f"{milestone:,} Plays Milestone: {item_title} — Donemmynaija Music"
-    body = (
-        f"Hi @{user.username},\n\n"
-        f"Congratulations! '{item_title}' has crossed {milestone:,} plays "
-        f"(currently at {plays:,} total plays).\n\n"
-        "— Donemmynaija Music Team (music@donemmynaijamusic.com)"
+    return _send_dual_email(
+        recipient=recipient,
+        subject=subject,
+        text_body=text_body,
+        heading=heading,
+        paragraphs=[intro],
+        highlights=highlights,
     )
-    return Donemmynaija_send_email(email, subject, body)
-
-
-def Donemmynaija_send_featured_tag_email(featured_user, track):
-    email = Donemmynaija_user_email(featured_user)
-    album_note = (
-        f" on the EP/Album '{track.Donemmynaija_album.Donemmynaija_title}'"
-        if track.Donemmynaija_album
-        else ""
-    )
-    subject = f"You Were Featured on '{track.Donemmynaija_title}' — Donemmynaija Music"
-    body = (
-        f"Hi @{featured_user.username},\n\n"
-        f"{track.Donemmynaija_artist} tagged you as a featured artist on "
-        f"'{track.Donemmynaija_title}'{album_note}.\n\n"
-        "— Donemmynaija Music Team (music@donemmynaijamusic.com)"
-    )
-    return Donemmynaija_send_email(email, subject, body)

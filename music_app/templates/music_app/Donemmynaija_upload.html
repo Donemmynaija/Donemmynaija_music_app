@@ -1,50 +1,47 @@
 {% extends "music_app/Donemmynaija_base.html" %}
 
-{% block title %}Upload Music & Audio — Donemmynaija Music{% endblock %}
+{% block title %}Upload — Donemmynaija Music{% endblock %}
 
 {% block content %}
-<section class="Donemmynaija_upload_stage" id="Donemmynaija_upload_stage">
+<section class="Donemmynaija_upload_stage">
   <div class="Donemmynaija_upload_header">
-    <span class="Donemmynaija_eyebrow">CREATOR STUDIO</span>
-    <h1>Please select your upload type:</h1>
-    <p>Publish singles, multi-track EPs/Albums (2+ tracks), or non-musical audio.</p>
+    <div class="Donemmynaija_eyebrow">STUDIO PUBLISH</div>
+    <h1>Upload to Donemmynaija Music</h1>
+    <p>WAV audio only (<strong>.wav</strong>) and <strong>3000px &times; 3000px</strong> cover artwork are required for every submission.</p>
   </div>
 
-  <div class="Donemmynaija_type_grid" role="radiogroup" aria-label="Upload type">
-    <button type="button" class="Donemmynaija_type_card is-selected" data-upload-type="song">
-      <span class="Donemmynaija_type_icon">&#9835;</span>
-      <span class="Donemmynaija_type_name">Song</span>
-      <span class="Donemmynaija_type_desc">Single track with featuring &amp; producer credit</span>
-      <span class="Donemmynaija_type_check">&#10003;</span>
-    </button>
+  <div id="Donemmynaija_step1_actions">
+    <div class="Donemmynaija_type_grid">
+      <button type="button" class="Donemmynaija_type_card is-selected" data-upload-type="song">
+        <div class="Donemmynaija_type_icon">&#9835;</div>
+        <div class="Donemmynaija_type_name">Song</div>
+        <div class="Donemmynaija_type_desc">Single track with credits &amp; WAV audio</div>
+        <div class="Donemmynaija_type_check">&#10003;</div>
+      </button>
 
-    <button type="button" class="Donemmynaija_type_card" data-upload-type="album">
-      <span class="Donemmynaija_type_icon">&#9783;</span>
-      <span class="Donemmynaija_type_name">Album / EP</span>
-      <span class="Donemmynaija_type_desc">2 to unlimited tracks, per-track covers &amp; features</span>
-      <span class="Donemmynaija_type_check"></span>
-    </button>
+      <button type="button" class="Donemmynaija_type_card" data-upload-type="album">
+        <div class="Donemmynaija_type_icon">&#9783;</div>
+        <div class="Donemmynaija_type_name">Album / EP</div>
+        <div class="Donemmynaija_type_desc">Multi-track release with 3000&times;3000 cover</div>
+        <div class="Donemmynaija_type_check"></div>
+      </button>
 
-    <button type="button" class="Donemmynaija_type_card" data-upload-type="non_musical">
-      <span class="Donemmynaija_type_icon">&#9678;</span>
-      <span class="Donemmynaija_type_name">Non-Musical</span>
-      <span class="Donemmynaija_type_desc">Podcasts, mixes, interviews &amp; spoken word</span>
-      <span class="Donemmynaija_type_check"></span>
-    </button>
+      <button type="button" class="Donemmynaija_type_card" data-upload-type="non_musical">
+        <div class="Donemmynaija_type_icon">&#127908;</div>
+        <div class="Donemmynaija_type_name">Non-Musical</div>
+        <div class="Donemmynaija_type_desc">Podcast, skit, spoken word, or broadcast</div>
+        <div class="Donemmynaija_type_check"></div>
+      </button>
+    </div>
+
+    <div class="Donemmynaija_next_wrap">
+      <button type="button" class="Donemmynaija_btn_primary Donemmynaija_next_btn" id="Donemmynaija_next_step_btn">
+        Continue
+      </button>
+    </div>
   </div>
 
-  <div class="Donemmynaija_next_wrap" id="Donemmynaija_step1_actions">
-    <button type="button" class="Donemmynaija_btn_primary Donemmynaija_next_btn" id="Donemmynaija_next_step_btn">
-      NEXT
-    </button>
-  </div>
-
-  <form
-    method="post"
-    enctype="multipart/form-data"
-    class="Donemmynaija_form Donemmynaija_upload_form is-hidden"
-    id="Donemmynaija_upload_form"
-  >
+  <form method="post" enctype="multipart/form-data" class="Donemmynaija_upload_form is-hidden" id="Donemmynaija_upload_form">
     {% csrf_token %}
     <input type="hidden" name="upload_type" id="Donemmynaija_upload_type_input" value="song" />
 
@@ -53,114 +50,91 @@
       <button type="button" class="Donemmynaija_ghost_btn" id="Donemmynaija_back_step_btn">Change Type</button>
     </div>
 
-    <label>
-      Primary Artist / Creator Stage Name
-      <input type="text" name="artist" required value="{{ Donemmynaija_default_artist }}" />
-    </label>
+    <div class="Donemmynaija_field">
+      <label for="id_upload_title">Title</label>
+      <input id="id_upload_title" type="text" name="title" required placeholder="Song, EP/Album, or show title" />
+    </div>
 
-    <label>
-      Genre (All World Genres)
-      <select name="genre">
-        <option value="">Select genre</option>
+    <div class="Donemmynaija_field">
+      <label for="id_upload_genre">Genre</label>
+      <select id="id_upload_genre" name="genre">
         {% for g in Donemmynaija_genres %}
-          <option value="{{ g.id }}">{{ g.Donemmynaija_name }}</option>
+          <option value="{{ g.Donemmynaija_name }}">{{ g.Donemmynaija_name }}</option>
+        {% empty %}
+          <option value="Afrobeats" selected>Afrobeats</option>
         {% endfor %}
       </select>
-    </label>
-
-    <!-- Single / Non-Musical Fields -->
-    <div id="Donemmynaija_single_fields">
-      <label>
-        Track / Episode Title
-        <input type="text" name="title" placeholder="Enter title" />
-      </label>
-
-      <label>
-        Produced By
-        <input type="text" name="produced_by" placeholder="e.g. Sarz, P.Priime, Don Emmy" />
-      </label>
-
-      <div class="Donemmynaija_feat_block" id="Donemmynaija_feat_block">
-        <label>
-          Featuring (1 or many — auto-formats as A, B &amp; C; type "None" if solo)
-          <input
-            type="text"
-            name="featured_artists"
-            id="Donemmynaija_featured_input"
-            placeholder="e.g. Wizkid, Burna Boy, Tems or None"
-            autocomplete="off"
-          />
-        </label>
-        <div class="Donemmynaija_feat_preview" id="Donemmynaija_feat_preview">Preview: —</div>
-        <div class="Donemmynaija_artist_suggestions" id="Donemmynaija_artist_suggestions"></div>
-      </div>
-
-      <label>
-        Cover Artwork (optional)
-        <input type="file" name="cover" accept="image/*" />
-      </label>
-
-      <label>
-        Audio File (MP3, WAV, FLAC, M4A, OGG)
-        <input type="file" name="audio" accept="audio/*" />
-      </label>
     </div>
 
-    <!-- EP / Album Multi-Track Builder -->
     <div id="Donemmynaija_album_fields" class="is-hidden">
-      <label>
-        EP / Album Title
-        <input type="text" name="album_title" placeholder="e.g. Midnight in Lekki EP" />
-      </label>
-
-      <label>
-        Overall EP / Album Cover Artwork (used as fallback if a track has no cover)
-        <input type="file" name="album_cover" accept="image/*" />
-      </label>
-
-      {% if Donemmynaija_existing_tracks %}
-        <div class="Donemmynaija_existing_box">
-          <div class="Donemmynaija_existing_title">Previously uploaded tracks found — add to this EP/Album?</div>
-          {% for t in Donemmynaija_existing_tracks %}
-            <div class="Donemmynaija_existing_row">
-              <span>{{ t.Donemmynaija_title }}</span>
-              <div class="Donemmynaija_existing_actions">
-                <label class="Donemmynaija_choice_inline">
-                  <input type="checkbox" name="existing_track_ids" value="{{ t.id }}" />
-                  Yes, add
-                </label>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-      {% endif %}
+      <div class="Donemmynaija_field">
+        <label for="id_release_type">Release Type</label>
+        <select id="id_release_type" name="release_type">
+          <option value="EP" selected>EP</option>
+          <option value="Album">Album</option>
+          <option value="Mixtape">Mixtape</option>
+        </select>
+      </div>
 
       <div class="Donemmynaija_ep_tracks_head">
-        <span>Tracks in this EP / Album (2 to unlimited)</span>
-        <button type="button" class="Donemmynaija_ghost_btn" id="Donemmynaija_add_track_btn">+ Add Another Track</button>
+        <span>Tracks (WAV required for every track)</span>
+        <button type="button" class="Donemmynaija_ghost_btn" id="Donemmynaija_add_track_btn">+ Add Track</button>
       </div>
 
-      <div id="Donemmynaija_ep_tracks_list" class="Donemmynaija_ep_tracks_list">
+      <div class="Donemmynaija_ep_tracks_list" id="Donemmynaija_ep_tracks_list">
         <div class="Donemmynaija_ep_track_card">
           <div class="Donemmynaija_ep_track_label">Track 1</div>
-          <label>Track Title <input type="text" name="ep_track_title" placeholder="Track 1 title" /></label>
-          <label>Featuring (A, B &amp; C or None) <input type="text" name="ep_track_featured" placeholder="e.g. Tems, Asake" /></label>
-          <label>Produced By <input type="text" name="ep_track_producer" placeholder="Producer name" /></label>
-          <label>Track Cover Artwork (optional) <input type="file" name="ep_track_cover" accept="image/*" /></label>
-          <label>Track Audio <input type="file" name="ep_track_audio" accept="audio/*" /></label>
-        </div>
-        <div class="Donemmynaija_ep_track_card">
-          <div class="Donemmynaija_ep_track_label">Track 2</div>
-          <label>Track Title <input type="text" name="ep_track_title" placeholder="Track 2 title" /></label>
-          <label>Featuring (A, B &amp; C or None) <input type="text" name="ep_track_featured" placeholder="e.g. Ayra Starr" /></label>
-          <label>Produced By <input type="text" name="ep_track_producer" placeholder="Producer name" /></label>
-          <label>Track Cover Artwork (optional) <input type="file" name="ep_track_cover" accept="image/*" /></label>
-          <label>Track Audio <input type="file" name="ep_track_audio" accept="audio/*" /></label>
+          <div class="Donemmynaija_field">
+            <label>Track Title</label>
+            <input type="text" name="ep_track_title" placeholder="Track 1 title" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label>Featuring (A, B &amp; C or None)</label>
+            <input type="text" name="ep_track_featured" placeholder="e.g. Wizkid, Tems" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label>Produced By</label>
+            <input type="text" name="ep_track_producer" placeholder="Producer name" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label>Track Cover Artwork (optional override, must be 3000&times;3000)</label>
+            <input type="file" name="ep_track_cover" accept="image/*" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label>Track Audio (WAV only, required)</label>
+            <input type="file" name="ep_track_audio" accept=".wav,audio/wav" />
+          </div>
         </div>
       </div>
     </div>
 
-    <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Publish Upload</button>
+    <div id="Donemmynaija_single_fields">
+      <div class="Donemmynaija_field">
+        <label for="id_audio_file">Audio File (WAV only, required)</label>
+        <input id="id_audio_file" type="file" name="audio_file" accept=".wav,audio/wav" />
+      </div>
+    </div>
+
+    <div class="Donemmynaija_field">
+      <label for="id_cover_file">Cover Artwork (required, exactly 3000px &times; 3000px)</label>
+      <input id="id_cover_file" type="file" name="cover_file" accept="image/*" required />
+    </div>
+
+    <div class="Donemmynaija_feat_block" id="Donemmynaija_feat_block">
+      <div class="Donemmynaija_field">
+        <label for="Donemmynaija_featured_input">Featuring (optional)</label>
+        <input type="text" name="featured" id="Donemmynaija_featured_input" placeholder="e.g. Davido, Burna Boy" />
+      </div>
+      <div class="Donemmynaija_feat_preview" id="Donemmynaija_feat_preview">Preview: &mdash;</div>
+      <div class="Donemmynaija_artist_suggestions" id="Donemmynaija_artist_suggestions"></div>
+    </div>
+
+    <div class="Donemmynaija_field">
+      <label for="id_producer">Produced By (optional)</label>
+      <input id="id_producer" type="text" name="producer" placeholder="Producer name" />
+    </div>
+
+    <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Submit &amp; Publish</button>
   </form>
 </section>
 {% endblock %}

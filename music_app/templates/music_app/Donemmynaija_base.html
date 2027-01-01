@@ -3,13 +3,21 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>{% block title %}Donemmynaija Music — Stream & Discover{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'donemmynaija_music/Donemmynaija_style.css' %}" />
 </head>
 <body class="Donemmynaija_body">
   <header class="Donemmynaija_topbar">
     <div class="Donemmynaija_brand_group">
+      <button
+        type="button"
+        class="Donemmynaija_menu_toggle"
+        id="Donemmynaija_menu_toggle"
+        aria-label="Toggle navigation"
+        aria-controls="Donemmynaija_sidebar"
+        aria-expanded="false"
+      >&#9776;</button>
       <a href="{% url 'Donemmynaija_discover' %}" class="Donemmynaija_logo">
         <span class="Donemmynaija_logo_badge">DM</span>
         <span>Donemmynaija</span>
@@ -78,7 +86,8 @@
   </header>
 
   <div class="Donemmynaija_shell">
-    <aside class="Donemmynaija_sidebar">
+    <div class="Donemmynaija_drawer_backdrop" id="Donemmynaija_drawer_backdrop"></div>
+    <aside class="Donemmynaija_sidebar" id="Donemmynaija_sidebar">
       <div class="Donemmynaija_nav_label">BROWSE</div>
       <nav class="Donemmynaija_nav_list">
         <a href="{% url 'Donemmynaija_discover' %}" class="Donemmynaija_nav_link {% if Donemmynaija_active_section == 'discover' %}is-active{% endif %}">Discover</a>
@@ -87,6 +96,7 @@
           <a href="{% url 'Donemmynaija_artist_dashboard' %}" class="Donemmynaija_nav_link {% if Donemmynaija_active_section == 'dashboard' %}is-active{% endif %}">Artist Dashboard</a>
           <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_nav_link {% if Donemmynaija_active_section == 'upload' %}is-active{% endif %}">Upload Track</a>
           <a href="{% url 'Donemmynaija_profile' %}" class="Donemmynaija_nav_link {% if Donemmynaija_active_section == 'profile' %}is-active{% endif %}">Profile</a>
+          <a href="{% url 'Donemmynaija_edit_profile' %}" class="Donemmynaija_nav_link">Edit Profile</a>
         {% else %}
           <button type="button" class="Donemmynaija_nav_link Donemmynaija_nav_btn" data-auth-open="signin">Upload Track</button>
         {% endif %}
@@ -113,6 +123,7 @@
           {% if user.is_authenticated %}
             <a href="{% url 'Donemmynaija_artist_dashboard' %}">Artist Dashboard</a>
             <a href="{% url 'Donemmynaija_profile' %}">Profile</a>
+            <a href="{% url 'Donemmynaija_edit_profile' %}">Edit Profile</a>
             <form method="post" action="{% url 'Donemmynaija_signout' %}" class="Donemmynaija_inline_form">
               {% csrf_token %}
               <button type="submit" class="Donemmynaija_footer_btn">Sign Out</button>
@@ -123,7 +134,7 @@
           {% endif %}
         </div>
         <p class="Donemmynaija_footer_credit">
-          Developed by Donemmynaija Software Development &copy; 2015–<span id="Donemmynaija_year">2027</span>
+          Developed by Donemmynaija Software Development &copy; 2015&ndash;<span id="Donemmynaija_year">2027</span>
         </p>
       </footer>
     </main>
@@ -165,8 +176,14 @@
       <form method="post" action="{% url 'Donemmynaija_signin' %}" class="Donemmynaija_form Donemmynaija_auth_panel" id="Donemmynaija_panel_signin">
         {% csrf_token %}
         {% if Donemmynaija_next %}<input type="hidden" name="next" value="{{ Donemmynaija_next }}" />{% endif %}
-        <label>Username <input type="text" name="username" required autocomplete="username" placeholder="Enter your username" /></label>
-        <label>Password <input type="password" name="password" required autocomplete="current-password" placeholder="Enter your password" /></label>
+        <div class="Donemmynaija_field">
+          <label for="id_signin_username">Username</label>
+          <input id="id_signin_username" type="text" name="username" required autocomplete="username" placeholder="Enter your username" />
+        </div>
+        <div class="Donemmynaija_field">
+          <label for="id_signin_password">Password</label>
+          <input id="id_signin_password" type="password" name="password" required autocomplete="current-password" placeholder="Enter your password" />
+        </div>
         <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Continue with Account</button>
       </form>
 
@@ -176,10 +193,22 @@
         {% if Donemmynaija_signup_form %}
           {{ Donemmynaija_signup_form.as_p }}
         {% else %}
-          <label>Username <input type="text" name="username" required autocomplete="username" placeholder="Choose a username" /></label>
-          <label>Email or Gmail Address <input type="email" name="email" required placeholder="you@gmail.com" /></label>
-          <label>Password <input type="password" name="password1" required autocomplete="new-password" placeholder="Create password" /></label>
-          <label>Confirm Password <input type="password" name="password2" required autocomplete="new-password" placeholder="Repeat password" /></label>
+          <div class="Donemmynaija_field">
+            <label for="id_signup_username">Username</label>
+            <input id="id_signup_username" type="text" name="username" required autocomplete="username" placeholder="Choose a lowercase username" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_signup_email">Email or Gmail Address</label>
+            <input id="id_signup_email" type="email" name="email" required placeholder="you@gmail.com" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_signup_password1">Password</label>
+            <input id="id_signup_password1" type="password" name="password1" required autocomplete="new-password" placeholder="Create password" />
+          </div>
+          <div class="Donemmynaija_field">
+            <label for="id_signup_password2">Confirm Password</label>
+            <input id="id_signup_password2" type="password" name="password2" required autocomplete="new-password" placeholder="Repeat password" />
+          </div>
         {% endif %}
         <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Create Donemmynaija ID</button>
       </form>
