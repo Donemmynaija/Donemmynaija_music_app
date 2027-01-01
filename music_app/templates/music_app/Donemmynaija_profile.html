@@ -12,25 +12,40 @@
     {% endif %}
     <div>
       <h1>{{ Donemmynaija_profile.Donemmynaija_display_name }}</h1>
-      <p class="Donemmynaija_auth_sub">@{{ user.username }}</p>
+      <p class="Donemmynaija_auth_sub">@{{ Donemmynaija_target_user.username }} &middot; {{ Donemmynaija_followers_count }} followers</p>
     </div>
   </div>
 
-  <form method="post" enctype="multipart/form-data" class="Donemmynaija_form">
-    {% csrf_token %}
-    <label>
-      Stage / Artist Name
-      <input type="text" name="stage_name" value="{{ Donemmynaija_profile.Donemmynaija_stage_name }}" placeholder="e.g. Don Emmy" />
-    </label>
-    <label>
-      Bio
-      <textarea name="bio" rows="4" class="Donemmynaija_textarea" placeholder="Tell listeners about your sound...">{{ Donemmynaija_profile.Donemmynaija_bio }}</textarea>
-    </label>
-    <label>
-      Profile Picture
-      <input type="file" name="avatar" accept="image/*" />
-    </label>
-    <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Save Profile</button>
-  </form>
+  {% if not Donemmynaija_is_owner and user.is_authenticated %}
+    <form method="post" action="{% url 'Donemmynaija_toggle_follow' Donemmynaija_target_user.username %}" class="Donemmynaija_form">
+      {% csrf_token %}
+      <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">
+        {% if Donemmynaija_is_following %}Following (Unfollow){% else %}Follow Artist{% endif %}
+      </button>
+    </form>
+  {% endif %}
+
+  {% if Donemmynaija_is_owner %}
+    <form method="post" enctype="multipart/form-data" class="Donemmynaija_form">
+      {% csrf_token %}
+      <label>
+        Notification Email / Gmail Address
+        <input type="email" name="email" value="{{ Donemmynaija_profile.Donemmynaija_email|default:user.email }}" placeholder="you@gmail.com" />
+      </label>
+      <label>
+        Stage / Artist Name
+        <input type="text" name="stage_name" value="{{ Donemmynaija_profile.Donemmynaija_stage_name }}" placeholder="e.g. Don Emmy" />
+      </label>
+      <label>
+        Bio
+        <textarea name="bio" rows="4" class="Donemmynaija_textarea" placeholder="Tell listeners about your sound...">{{ Donemmynaija_profile.Donemmynaija_bio }}</textarea>
+      </label>
+      <label>
+        Profile Picture
+        <input type="file" name="avatar" accept="image/*" />
+      </label>
+      <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Save Profile</button>
+    </form>
+  {% endif %}
 </section>
 {% endblock %}

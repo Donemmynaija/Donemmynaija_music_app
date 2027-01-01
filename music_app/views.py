@@ -7,6 +7,13 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
+from .emails import (
+    Donemmynaija_send_album_upload_email,
+    Donemmynaija_send_follower_email,
+    Donemmynaija_send_signin_email,
+    Donemmynaija_send_track_upload_email,
+    Donemmynaija_send_welcome_email,
+)
 from .models import (
     Donemmynaija_Album,
     Donemmynaija_Genre,
@@ -15,26 +22,50 @@ from .models import (
 )
 
 
+def _client_ip(request):
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR", "")
+
+
 def Donemmynaija_signup_view(request):
     if request.user.is_authenticated:
         return redirect("Donemmynaija_discover")
 
     Donemmynaija_next = request.GET.get("next") or request.POST.get("next") or ""
     Donemmynaija_form = UserCreationForm(request.POST or None)
+    email_input = (request.POST.get("email") or "").strip()
 
     if request.method == "POST":
-        if Donemmynaija_form.is_valid():
-            Donemmynaija_user = Donemmynaija_form.save()
+        if not email_input:
+            messages.error(request, "Please enter your email or Gmail address for notifications.")
+        elif Donemmynaija_form.is_valid():
+            Donemmynaija_user = Donemmynaija_form.save(commit=False)
+            Donemmynaija_user.email = email_input
+            Donemmynaija_user.save()
+            profile, _ = Donemmynaija_Profile.objects.get_or_create(
+                Donemmynaija_user=Donemmynaija_user
+            )
+            profile.Donemmynaija_email = email_input
+            profile.save(update_fields=["Donemmynaija_email"])
+
             login(request, Donemmynaija_user)
-            messages.success(request, "Account created. Welcome to Donemmynaija Music.")
+            Donemmynaija_send_welcome_email(Donemmynaija_user)
+            messages.success(
+                request,
+                f"Account created. Welcome email sent to {email_input}.",
+            )
             return redirect(Donemmynaija_next or "Donemmynaija_discover")
-        messages.error(request, "Please fix the sign-up errors below.")
+        else:
+            messages.error(request, "Please fix the sign-up errors below.")
 
     return render(
         request,
         "music_app/Donemmynaija_signup.html",
         {
             "Donemmynaija_form": Donemmynaija_form,
+            "Donemmynaija_email": email_input,
             "Donemmynaija_next": Donemmynaija_next,
             "Donemmynaija_active_section": "discover",
         },
@@ -58,6 +89,7 @@ def Donemmynaija_signin_view(request):
         )
         if Donemmynaija_user is not None:
             login(request, Donemmynaija_user)
+            Donemmynaija_send_signin_email(Donemmynaija_user, _client_ip(request))
             messages.success(request, f"Signed in as @{Donemmynaija_user.username}.")
             return redirect(Donemmynaija_next or "Donemmynaija_discover")
         Donemmynaija_error = "Invalid username or password."
@@ -206,7 +238,7 @@ def Donemmynaija_upload_view(request):
             elif total_tracks < 2:
                 messages.error(
                     request,
-                    "An EP/Album must contain at least 2 tracks (new uploads and/or attached existing tracks).",
+                    "An EP/Album must contain at least 2 tracks.",
                 )
             else:
                 album_obj = Donemmynaija_Album.objects.create(
@@ -233,7 +265,7 @@ def Donemmynaija_upload_view(request):
                         Donemmynaija_cover=t_cover,
                         Donemmynaija_audio=t_audio,
                     )
-                    track.Donemmynaija_sync_featured_tags()
+                    track.Donemmynaija_sync_featured_tags(notify_users=True)
                     track_num += 1
 
                 for existing_track in Donemmynaija_Track.objects.filter(
@@ -253,10 +285,11 @@ def Donemmynaija_upload_view(request):
                             "Donemmynaija_genre",
                         ]
                     )
-                    existing_track.Donemmynaija_sync_featured_tags()
+                    existing_track.Donemmynaija_sync_featured_tags(notify_users=False)
                     track_num += 1
 
                 album_obj.Donemmynaija_refresh_featured_summary()
+                Donemmynaija_send_album_upload_email(album_obj, track_num - 1)
                 messages.success(
                     request,
                     f"Published '{album_obj.Donemmynaija_title}' with {track_num - 1} tracks.",
@@ -292,7 +325,8 @@ def Donemmynaija_upload_view(request):
                     Donemmynaija_cover=cover,
                     Donemmynaija_audio=audio,
                 )
-                track.Donemmynaija_sync_featured_tags()
+                track.Donemmynaija_sync_featured_tags(notify_users=True)
+                Donemmynaija_send_track_upload_email(track)
                 messages.success(request, "Your upload is now live on Donemmynaija Music.")
                 return redirect("Donemmynaija_artist_dashboard")
 
@@ -308,23 +342,38 @@ def Donemmynaija_upload_view(request):
     )
 
 
-def Donemmynaija_profile_view(request):
-    if not request.user.is_authenticated:
+def Donemmynaija_profile_view(request, username=None):
+    User = get_user_model()
+    target_user = (
+        get_object_or_404(User, username=username)
+        if username
+        else request.user
+    )
+    if not target_user.is_authenticated:
         query = urlencode({"auth_required": "1", "next": reverse("Donemmynaija_profile")})
         return redirect(f"{reverse('Donemmynaija_discover')}?{query}")
 
-    Donemmynaija_profile, _ = Donemmynaija_Profile.objects.get_or_create(
-        Donemmynaija_user=request.user
+    profile, _ = Donemmynaija_Profile.objects.get_or_create(
+        Donemmynaija_user=target_user,
+        defaults={"Donemmynaija_email": target_user.email or ""},
+    )
+    is_owner = request.user.is_authenticated and request.user.pk == target_user.pk
+    is_following = (
+        request.user.is_authenticated
+        and profile.Donemmynaija_followers.filter(pk=request.user.pk).exists()
     )
 
-    if request.method == "POST":
-        Donemmynaija_profile.Donemmynaija_stage_name = request.POST.get(
-            "stage_name", ""
-        ).strip()
-        Donemmynaija_profile.Donemmynaija_bio = request.POST.get("bio", "").strip()
+    if request.method == "POST" and is_owner:
+        email_val = (request.POST.get("email") or "").strip()
+        profile.Donemmynaija_email = email_val
+        profile.Donemmynaija_stage_name = request.POST.get("stage_name", "").strip()
+        profile.Donemmynaija_bio = request.POST.get("bio", "").strip()
         if request.FILES.get("avatar"):
-            Donemmynaija_profile.Donemmynaija_avatar = request.FILES["avatar"]
-        Donemmynaija_profile.save()
+            profile.Donemmynaija_avatar = request.FILES["avatar"]
+        profile.save()
+        if email_val and email_val != target_user.email:
+            target_user.email = email_val
+            target_user.save(update_fields=["email"])
         messages.success(request, "Profile updated.")
         return redirect("Donemmynaija_profile")
 
@@ -332,10 +381,38 @@ def Donemmynaija_profile_view(request):
         request,
         "music_app/Donemmynaija_profile.html",
         {
-            "Donemmynaija_profile": Donemmynaija_profile,
+            "Donemmynaija_profile": profile,
+            "Donemmynaija_target_user": target_user,
+            "Donemmynaija_is_owner": is_owner,
+            "Donemmynaija_is_following": is_following,
+            "Donemmynaija_followers_count": profile.Donemmynaija_followers.count(),
             "Donemmynaija_active_section": "profile",
         },
     )
+
+
+@require_POST
+def Donemmynaija_toggle_follow_view(request, username):
+    if not request.user.is_authenticated:
+        query = urlencode({"auth_required": "1", "next": request.path})
+        return redirect(f"{reverse('Donemmynaija_discover')}?{query}")
+
+    User = get_user_model()
+    target_user = get_object_or_404(User, username=username)
+    if target_user.pk == request.user.pk:
+        messages.info(request, "You cannot follow your own profile.")
+        return redirect("Donemmynaija_profile")
+
+    profile, _ = Donemmynaija_Profile.objects.get_or_create(Donemmynaija_user=target_user)
+    if profile.Donemmynaija_followers.filter(pk=request.user.pk).exists():
+        profile.Donemmynaija_followers.remove(request.user)
+        messages.info(request, f"Unfollowed @{target_user.username}.")
+    else:
+        profile.Donemmynaija_followers.add(request.user)
+        Donemmynaija_send_follower_email(target_user, request.user)
+        messages.success(request, f"Following @{target_user.username}.")
+
+    return redirect("Donemmynaija_profile_user", username=target_user.username)
 
 
 def Donemmynaija_artist_dashboard_view(request):
@@ -404,9 +481,13 @@ def Donemmynaija_artist_lookup_view(request):
 
 @require_POST
 def Donemmynaija_increment_play_view(request, track_id):
-    track = get_object_or_404(Donemmynaija_Track, pk=track_id)
+    track = get_object_or_404(
+        Donemmynaija_Track.objects.select_related("Donemmynaija_uploader", "Donemmynaija_album"),
+        pk=track_id,
+    )
     Donemmynaija_Track.objects.filter(pk=track.pk).update(
         Donemmynaija_plays=F("Donemmynaija_plays") + 1
     )
     track.refresh_from_db()
+    track.Donemmynaija_check_milestone()
     return JsonResponse({"Donemmynaija_plays": track.Donemmynaija_plays})

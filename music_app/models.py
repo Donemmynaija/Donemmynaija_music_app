@@ -4,6 +4,10 @@ from django.contrib.auth import get_user_model
 from django.db import models
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from .emails import (
+    Donemmynaija_send_featured_tag_email,
+    Donemmynaija_send_milestone_email,
+)
 
 
 def Donemmynaija_parse_featured_names(raw_text):
@@ -29,10 +33,11 @@ def Donemmynaija_format_featured(names):
 def Donemmynaija_resolve_featured_users_and_text(raw_text):
     names = Donemmynaija_parse_featured_names(raw_text)
     if not names:
-        return [], ""
+        return [], [], ""
 
     User = get_user_model()
     matched_ids = []
+    matched_users = []
     formatted = []
 
     for name in names:
@@ -42,9 +47,11 @@ def Donemmynaija_resolve_featured_users_and_text(raw_text):
             for candidate in User.objects.select_related("Donemmynaija_profile").only(
                 "id",
                 "username",
+                "email",
                 "first_name",
                 "last_name",
                 "Donemmynaija_profile__Donemmynaija_stage_name",
+                "Donemmynaija_profile__Donemmynaija_email",
             ):
                 profile = getattr(candidate, "Donemmynaija_profile", None)
                 stage = (
@@ -66,6 +73,7 @@ def Donemmynaija_resolve_featured_users_and_text(raw_text):
         if user:
             if user.pk not in matched_ids:
                 matched_ids.append(user.pk)
+                matched_users.append(user)
             profile = getattr(user, "Donemmynaija_profile", None)
             display = (
                 profile.Donemmynaija_stage_name.strip()
@@ -76,7 +84,7 @@ def Donemmynaija_resolve_featured_users_and_text(raw_text):
         else:
             formatted.append(name)
 
-    return matched_ids, Donemmynaija_format_featured(formatted)
+    return matched_ids, matched_users, Donemmynaija_format_featured(formatted)
 
 
 class Donemmynaija_Profile(models.Model):
@@ -85,9 +93,15 @@ class Donemmynaija_Profile(models.Model):
         on_delete=models.CASCADE,
         related_name="Donemmynaija_profile",
     )
+    Donemmynaija_email = models.EmailField(blank=True, default="")
     Donemmynaija_stage_name = models.CharField(max_length=120, blank=True, default="")
     Donemmynaija_bio = models.TextField(blank=True, default="")
     Donemmynaija_avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)
+    Donemmynaija_followers = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name="Donemmynaija_following",
+    )
 
     @property
     def Donemmynaija_display_name(self):
@@ -105,7 +119,10 @@ class Donemmynaija_Profile(models.Model):
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
 def Donemmynaija_create_user_profile(sender, instance, created, **kwargs):
     if created:
-        Donemmynaija_Profile.objects.get_or_create(Donemmynaija_user=instance)
+        Donemmynaija_Profile.objects.get_or_create(
+            Donemmynaija_user=instance,
+            defaults={"Donemmynaija_email": instance.email or ""},
+        )
 
 
 class Donemmynaija_Genre(models.Model):
@@ -138,6 +155,7 @@ class Donemmynaija_Album(models.Model):
     )
     Donemmynaija_cover = models.ImageField(upload_to="covers/", blank=True, null=True)
     Donemmynaija_featured_summary = models.CharField(max_length=400, blank=True, default="")
+    Donemmynaija_last_notified_milestone = models.PositiveBigIntegerField(default=0)
     Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -156,6 +174,22 @@ class Donemmynaija_Album(models.Model):
             )
             self.Donemmynaija_featured_summary = summary
         return summary
+
+    def Donemmynaija_check_album_milestone(self):
+        total_plays = sum(t.Donemmynaija_plays for t in self.tracks.all())
+        milestone = (total_plays // 500) * 500
+        if milestone >= 500 and milestone > self.Donemmynaija_last_notified_milestone:
+            Donemmynaija_Album.objects.filter(pk=self.pk).update(
+                Donemmynaija_last_notified_milestone=milestone
+            )
+            self.Donemmynaija_last_notified_milestone = milestone
+            if self.Donemmynaija_uploader:
+                Donemmynaija_send_milestone_email(
+                    self.Donemmynaija_uploader,
+                    f"{self.Donemmynaija_title} (EP/Album)",
+                    total_plays,
+                    milestone,
+                )
 
     def __str__(self):
         feat = f" feat. {self.Donemmynaija_featured_summary}" if self.Donemmynaija_featured_summary else ""
@@ -209,6 +243,7 @@ class Donemmynaija_Track(models.Model):
     Donemmynaija_cover = models.ImageField(upload_to="covers/", blank=True, null=True)
     Donemmynaija_audio = models.FileField(upload_to="audio/")
     Donemmynaija_plays = models.PositiveBigIntegerField(default=0)
+    Donemmynaija_last_notified_milestone = models.PositiveBigIntegerField(default=0)
     Donemmynaija_is_trending = models.BooleanField(default=True)
     Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
 
@@ -223,8 +258,9 @@ class Donemmynaija_Track(models.Model):
             return self.Donemmynaija_album.Donemmynaija_cover
         return None
 
-    def Donemmynaija_sync_featured_tags(self):
-        matched_ids, formatted_text = Donemmynaija_resolve_featured_users_and_text(
+    def Donemmynaija_sync_featured_tags(self, notify_users=True):
+        existing_ids = set(self.Donemmynaija_featured_users.values_list("pk", flat=True))
+        matched_ids, matched_users, formatted_text = Donemmynaija_resolve_featured_users_and_text(
             self.Donemmynaija_featured_raw
         )
         self.Donemmynaija_featured_users.set(matched_ids)
@@ -233,9 +269,32 @@ class Donemmynaija_Track(models.Model):
                 Donemmynaija_featured_raw=formatted_text
             )
             self.Donemmynaija_featured_raw = formatted_text
+
+        if notify_users:
+            for u in matched_users:
+                if u.pk not in existing_ids and u.pk != self.Donemmynaija_uploader_id:
+                    Donemmynaija_send_featured_tag_email(u, self)
+
         if self.Donemmynaija_album:
             self.Donemmynaija_album.Donemmynaija_refresh_featured_summary()
         return formatted_text
+
+    def Donemmynaija_check_milestone(self):
+        milestone = (self.Donemmynaija_plays // 500) * 500
+        if milestone >= 500 and milestone > self.Donemmynaija_last_notified_milestone:
+            Donemmynaija_Track.objects.filter(pk=self.pk).update(
+                Donemmynaija_last_notified_milestone=milestone
+            )
+            self.Donemmynaija_last_notified_milestone = milestone
+            if self.Donemmynaija_uploader:
+                Donemmynaija_send_milestone_email(
+                    self.Donemmynaija_uploader,
+                    self.Donemmynaija_title,
+                    self.Donemmynaija_plays,
+                    milestone,
+                )
+        if self.Donemmynaija_album:
+            self.Donemmynaija_album.Donemmynaija_check_album_milestone()
 
     @property
     def Donemmynaija_featured_display(self):
