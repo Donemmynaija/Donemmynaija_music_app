@@ -35,11 +35,11 @@
         data-title="{{ track.Donemmynaija_title }}"
         data-artist="{{ track.Donemmynaija_artist }}{% if track.Donemmynaija_featured_display %} feat. {{ track.Donemmynaija_featured_display }}{% endif %}"
         data-audio="{{ track.Donemmynaija_audio.url }}"
-        data-cover="{% if track.Donemmynaija_cover %}{{ track.Donemmynaija_cover.url }}{% endif %}"
+        data-cover="{% if track.Donemmynaija_effective_cover %}{{ track.Donemmynaija_effective_cover.url }}{% endif %}"
       >
         <div class="Donemmynaija_cover_wrap">
-          {% if track.Donemmynaija_cover %}
-            <img src="{{ track.Donemmynaija_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
+          {% if track.Donemmynaija_effective_cover %}
+            <img src="{{ track.Donemmynaija_effective_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
           {% else %}
             <div class="Donemmynaija_cover_placeholder">DM</div>
           {% endif %}

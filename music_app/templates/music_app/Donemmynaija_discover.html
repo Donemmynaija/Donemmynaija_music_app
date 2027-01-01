@@ -42,11 +42,11 @@
         data-title="{{ track.Donemmynaija_title }}"
         data-artist="{{ track.Donemmynaija_artist }}{% if track.Donemmynaija_featured_display %} feat. {{ track.Donemmynaija_featured_display }}{% endif %}"
         data-audio="{{ track.Donemmynaija_audio.url }}"
-        data-cover="{% if track.Donemmynaija_cover %}{{ track.Donemmynaija_cover.url }}{% endif %}"
+        data-cover="{% if track.Donemmynaija_effective_cover %}{{ track.Donemmynaija_effective_cover.url }}{% endif %}"
       >
         <div class="Donemmynaija_cover_wrap">
-          {% if track.Donemmynaija_cover %}
-            <img src="{{ track.Donemmynaija_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
+          {% if track.Donemmynaija_effective_cover %}
+            <img src="{{ track.Donemmynaija_effective_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
           {% else %}
             <div class="Donemmynaija_cover_placeholder">DM</div>
           {% endif %}
@@ -60,6 +60,16 @@
           {% endif %}
         </div>
         <div class="Donemmynaija_card_title">{{ track.Donemmynaija_title }}</div>
+        {% if track.Donemmynaija_produced_by %}
+          <div class="Donemmynaija_card_submeta">Prod. {{ track.Donemmynaija_produced_by }}</div>
+        {% endif %}
+        {% if track.Donemmynaija_album %}
+          <div class="Donemmynaija_card_submeta">
+            <a href="{% url 'Donemmynaija_album_detail' track.Donemmynaija_album.id %}" class="Donemmynaija_inline_link">
+              EP/Album: {{ track.Donemmynaija_album.Donemmynaija_title }}
+            </a>
+          </div>
+        {% endif %}
         {% if track.Donemmynaija_featured_users.all %}
           <div class="Donemmynaija_tagged_row">
             {% for u in track.Donemmynaija_featured_users.all %}
@@ -83,7 +93,7 @@
   </div>
   <div class="Donemmynaija_grid">
     {% for album in Donemmynaija_albums %}
-      <article class="Donemmynaija_card">
+      <a href="{% url 'Donemmynaija_album_detail' album.id %}" class="Donemmynaija_card Donemmynaija_card_link">
         <div class="Donemmynaija_cover_wrap">
           {% if album.Donemmynaija_cover %}
             <img src="{{ album.Donemmynaija_cover.url }}" alt="{{ album.Donemmynaija_title }}" />
@@ -91,11 +101,17 @@
             <div class="Donemmynaija_cover_placeholder">EP</div>
           {% endif %}
         </div>
-        <div class="Donemmynaija_card_artist">{{ album.Donemmynaija_artist }}</div>
+        <div class="Donemmynaija_card_artist">
+          {{ album.Donemmynaija_artist }}
+          {% if album.Donemmynaija_featured_summary %}
+            <span class="Donemmynaija_feat_inline">feat. {{ album.Donemmynaija_featured_summary }}</span>
+          {% endif %}
+        </div>
         <div class="Donemmynaija_card_title">{{ album.Donemmynaija_title }}</div>
-      </article>
+        <div class="Donemmynaija_card_plays">{{ album.tracks.count }} tracks</div>
+      </a>
     {% empty %}
-      <p class="Donemmynaija_empty">No albums published yet.</p>
+      <p class="Donemmynaija_empty">No albums or EPs published yet.</p>
     {% endfor %}
   </div>
 </section>

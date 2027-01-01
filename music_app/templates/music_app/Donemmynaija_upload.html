@@ -7,21 +7,21 @@
   <div class="Donemmynaija_upload_header">
     <span class="Donemmynaija_eyebrow">CREATOR STUDIO</span>
     <h1>Please select your upload type:</h1>
-    <p>Donemmynaija Music gives independent creators storage for singles, EPs, and podcasts.</p>
+    <p>Publish singles, multi-track EPs/Albums (2+ tracks), or non-musical audio.</p>
   </div>
 
   <div class="Donemmynaija_type_grid" role="radiogroup" aria-label="Upload type">
     <button type="button" class="Donemmynaija_type_card is-selected" data-upload-type="song">
       <span class="Donemmynaija_type_icon">&#9835;</span>
       <span class="Donemmynaija_type_name">Song</span>
-      <span class="Donemmynaija_type_desc">Single track with required featuring field</span>
+      <span class="Donemmynaija_type_desc">Single track with featuring &amp; producer credit</span>
       <span class="Donemmynaija_type_check">&#10003;</span>
     </button>
 
     <button type="button" class="Donemmynaija_type_card" data-upload-type="album">
       <span class="Donemmynaija_type_icon">&#9783;</span>
       <span class="Donemmynaija_type_name">Album / EP</span>
-      <span class="Donemmynaija_type_desc">Create a project &amp; attach lead track</span>
+      <span class="Donemmynaija_type_desc">2 to unlimited tracks, per-track covers &amp; features</span>
       <span class="Donemmynaija_type_check"></span>
     </button>
 
@@ -53,38 +53,10 @@
       <button type="button" class="Donemmynaija_ghost_btn" id="Donemmynaija_back_step_btn">Change Type</button>
     </div>
 
-    <div class="Donemmynaija_album_extra is-hidden" id="Donemmynaija_album_extra">
-      <label>
-        Album / EP Title
-        <input type="text" name="album_title" placeholder="e.g. Midnight in Lekki EP" />
-      </label>
-    </div>
-
-    <label>
-      Track / Episode Title
-      <input type="text" name="title" required placeholder="Enter title" />
-    </label>
-
     <label>
       Primary Artist / Creator Stage Name
       <input type="text" name="artist" required value="{{ Donemmynaija_default_artist }}" />
     </label>
-
-    <div class="Donemmynaija_feat_block" id="Donemmynaija_feat_block">
-      <label>
-        Featuring (1 or many — auto-formats as A, B &amp; C; type "None" if solo)
-        <input
-          type="text"
-          name="featured_artists"
-          id="Donemmynaija_featured_input"
-          required
-          placeholder="e.g. Wizkid, Burna Boy, Tems or None"
-          autocomplete="off"
-        />
-      </label>
-      <div class="Donemmynaija_feat_preview" id="Donemmynaija_feat_preview">Preview: —</div>
-      <div class="Donemmynaija_artist_suggestions" id="Donemmynaija_artist_suggestions"></div>
-    </div>
 
     <label>
       Genre (All World Genres)
@@ -96,25 +68,99 @@
       </select>
     </label>
 
-    <label>
-      Cover Artwork (3000&times;3000 square recommended)
-      <input type="file" name="cover" accept="image/*" />
-    </label>
+    <!-- Single / Non-Musical Fields -->
+    <div id="Donemmynaija_single_fields">
+      <label>
+        Track / Episode Title
+        <input type="text" name="title" placeholder="Enter title" />
+      </label>
 
-    <label>
-      Audio File (MP3, WAV, FLAC, M4A, OGG)
-      <input type="file" name="audio" accept="audio/*" required />
-    </label>
+      <label>
+        Produced By
+        <input type="text" name="produced_by" placeholder="e.g. Sarz, P.Priime, Don Emmy" />
+      </label>
+
+      <div class="Donemmynaija_feat_block" id="Donemmynaija_feat_block">
+        <label>
+          Featuring (1 or many — auto-formats as A, B &amp; C; type "None" if solo)
+          <input
+            type="text"
+            name="featured_artists"
+            id="Donemmynaija_featured_input"
+            placeholder="e.g. Wizkid, Burna Boy, Tems or None"
+            autocomplete="off"
+          />
+        </label>
+        <div class="Donemmynaija_feat_preview" id="Donemmynaija_feat_preview">Preview: —</div>
+        <div class="Donemmynaija_artist_suggestions" id="Donemmynaija_artist_suggestions"></div>
+      </div>
+
+      <label>
+        Cover Artwork (optional)
+        <input type="file" name="cover" accept="image/*" />
+      </label>
+
+      <label>
+        Audio File (MP3, WAV, FLAC, M4A, OGG)
+        <input type="file" name="audio" accept="audio/*" />
+      </label>
+    </div>
+
+    <!-- EP / Album Multi-Track Builder -->
+    <div id="Donemmynaija_album_fields" class="is-hidden">
+      <label>
+        EP / Album Title
+        <input type="text" name="album_title" placeholder="e.g. Midnight in Lekki EP" />
+      </label>
+
+      <label>
+        Overall EP / Album Cover Artwork (used as fallback if a track has no cover)
+        <input type="file" name="album_cover" accept="image/*" />
+      </label>
+
+      {% if Donemmynaija_existing_tracks %}
+        <div class="Donemmynaija_existing_box">
+          <div class="Donemmynaija_existing_title">Previously uploaded tracks found — add to this EP/Album?</div>
+          {% for t in Donemmynaija_existing_tracks %}
+            <div class="Donemmynaija_existing_row">
+              <span>{{ t.Donemmynaija_title }}</span>
+              <div class="Donemmynaija_existing_actions">
+                <label class="Donemmynaija_choice_inline">
+                  <input type="checkbox" name="existing_track_ids" value="{{ t.id }}" />
+                  Yes, add
+                </label>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="Donemmynaija_ep_tracks_head">
+        <span>Tracks in this EP / Album (2 to unlimited)</span>
+        <button type="button" class="Donemmynaija_ghost_btn" id="Donemmynaija_add_track_btn">+ Add Another Track</button>
+      </div>
+
+      <div id="Donemmynaija_ep_tracks_list" class="Donemmynaija_ep_tracks_list">
+        <div class="Donemmynaija_ep_track_card">
+          <div class="Donemmynaija_ep_track_label">Track 1</div>
+          <label>Track Title <input type="text" name="ep_track_title" placeholder="Track 1 title" /></label>
+          <label>Featuring (A, B &amp; C or None) <input type="text" name="ep_track_featured" placeholder="e.g. Tems, Asake" /></label>
+          <label>Produced By <input type="text" name="ep_track_producer" placeholder="Producer name" /></label>
+          <label>Track Cover Artwork (optional) <input type="file" name="ep_track_cover" accept="image/*" /></label>
+          <label>Track Audio <input type="file" name="ep_track_audio" accept="audio/*" /></label>
+        </div>
+        <div class="Donemmynaija_ep_track_card">
+          <div class="Donemmynaija_ep_track_label">Track 2</div>
+          <label>Track Title <input type="text" name="ep_track_title" placeholder="Track 2 title" /></label>
+          <label>Featuring (A, B &amp; C or None) <input type="text" name="ep_track_featured" placeholder="e.g. Ayra Starr" /></label>
+          <label>Produced By <input type="text" name="ep_track_producer" placeholder="Producer name" /></label>
+          <label>Track Cover Artwork (optional) <input type="file" name="ep_track_cover" accept="image/*" /></label>
+          <label>Track Audio <input type="file" name="ep_track_audio" accept="audio/*" /></label>
+        </div>
+      </div>
+    </div>
 
     <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Publish Upload</button>
   </form>
-
-  <div class="Donemmynaija_upload_rules">
-    <p><strong>Supported file types:</strong> ZIP, MP3, WAV, AIFF, OGG, FLAC and M4A. <strong>Max size:</strong> Up to 250MB per upload.</p>
-    <p>
-      Uploads are for artists and creators only. Do not upload unauthorized copyrighted material;
-      infringing accounts will be suspended.
-    </p>
-  </div>
 </section>
 {% endblock %}

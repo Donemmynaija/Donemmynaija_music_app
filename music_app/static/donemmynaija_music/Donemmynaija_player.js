@@ -36,13 +36,13 @@
   }
 
   document.querySelectorAll(".Donemmynaija_play_trigger").forEach((card) => {
-    card.addEventListener("click", async () => {
+    card.addEventListener("click", async (e) => {
+      if (e.target.closest("a")) return;
       const trackId = card.dataset.trackId;
       const title = card.dataset.title;
       const artist = card.dataset.artist;
       const audioUrl = card.dataset.audio;
       const coverUrl = card.dataset.cover;
-
       if (!audioUrl || !Donemmynaija_audioEl) return;
 
       Donemmynaija_titleEl.textContent = title;
@@ -80,49 +80,32 @@
 
     function Donemmynaija_setAuthTab(mode) {
       const isSignup = mode === "signup";
-      Donemmynaija_tabs.forEach((tab) => {
-        tab.classList.toggle("is-active", tab.dataset.authTab === mode);
-      });
+      Donemmynaija_tabs.forEach((tab) => tab.classList.toggle("is-active", tab.dataset.authTab === mode));
       if (Donemmynaija_signinPanel) Donemmynaija_signinPanel.classList.toggle("is-hidden", isSignup);
       if (Donemmynaija_signupPanel) Donemmynaija_signupPanel.classList.toggle("is-hidden", !isSignup);
     }
-
     function Donemmynaija_openModal(mode) {
       Donemmynaija_setAuthTab(mode === "signup" ? "signup" : "signin");
       Donemmynaija_modal.classList.add("is-open");
       Donemmynaija_modal.setAttribute("aria-hidden", "false");
     }
-
     function Donemmynaija_closeModal() {
       Donemmynaija_modal.classList.remove("is-open");
       Donemmynaija_modal.setAttribute("aria-hidden", "true");
     }
-
-    if (Donemmynaija_modal.dataset.authRequired === "1") {
-      Donemmynaija_openModal("signin");
-    }
-
+    if (Donemmynaija_modal.dataset.authRequired === "1") Donemmynaija_openModal("signin");
     document.querySelectorAll("[data-auth-open]").forEach((btn) => {
       btn.addEventListener("click", () => Donemmynaija_openModal(btn.dataset.authOpen));
     });
-
-    Donemmynaija_tabs.forEach((tab) => {
-      tab.addEventListener("click", () => Donemmynaija_setAuthTab(tab.dataset.authTab));
-    });
-
+    Donemmynaija_tabs.forEach((tab) => tab.addEventListener("click", () => Donemmynaija_setAuthTab(tab.dataset.authTab)));
     if (Donemmynaija_closeBtn) Donemmynaija_closeBtn.addEventListener("click", Donemmynaija_closeModal);
     Donemmynaija_modal.addEventListener("click", (e) => {
       if (e.target === Donemmynaija_modal) Donemmynaija_closeModal();
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && Donemmynaija_modal.classList.contains("is-open")) Donemmynaija_closeModal();
-    });
-
     Donemmynaija_modal.querySelectorAll("[data-provider]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (Donemmynaija_providerNote) {
-          Donemmynaija_providerNote.textContent =
-            `${btn.dataset.provider} OAuth isn't connected yet. Use your username and password below.`;
+          Donemmynaija_providerNote.textContent = `${btn.dataset.provider} OAuth isn't connected yet. Use your username and password below.`;
           Donemmynaija_providerNote.classList.add("is-visible");
         }
       });
@@ -131,10 +114,7 @@
 
   function Donemmynaija_formatAmpersand(raw) {
     const cleaned = raw.replace(/\s*&\s*|\s+and\s+/gi, ",");
-    const parts = cleaned
-      .split(",")
-      .map((s) => s.trim().replace(/^@+/, ""))
-      .filter(Boolean);
+    const parts = cleaned.split(",").map((s) => s.trim().replace(/^@+/, "")).filter(Boolean);
     const unique = [];
     parts.forEach((p) => {
       if (!unique.some((x) => x.toLowerCase() === p.toLowerCase())) unique.push(p);
@@ -150,20 +130,25 @@
   const Donemmynaija_backBtn = document.getElementById("Donemmynaija_back_step_btn");
   const Donemmynaija_step1Actions = document.getElementById("Donemmynaija_step1_actions");
   const Donemmynaija_uploadForm = document.getElementById("Donemmynaija_upload_form");
-  const Donemmynaija_albumExtra = document.getElementById("Donemmynaija_album_extra");
+  const Donemmynaija_singleFields = document.getElementById("Donemmynaija_single_fields");
+  const Donemmynaija_albumFields = document.getElementById("Donemmynaija_album_fields");
   const Donemmynaija_featBlock = document.getElementById("Donemmynaija_feat_block");
   const Donemmynaija_featInput = document.getElementById("Donemmynaija_featured_input");
   const Donemmynaija_featPreview = document.getElementById("Donemmynaija_feat_preview");
   const Donemmynaija_suggestions = document.getElementById("Donemmynaija_artist_suggestions");
   const Donemmynaija_typeLabel = document.getElementById("Donemmynaija_selected_type_label");
 
-  const Donemmynaija_typeNames = {
-    song: "Song",
-    album: "Album / EP",
-    non_musical: "Non-Musical",
-  };
-
+  const Donemmynaija_typeNames = { song: "Song", album: "Album / EP", non_musical: "Non-Musical" };
   let Donemmynaija_selectedType = "song";
+
+  function syncUploadMode() {
+    const isAlbum = Donemmynaija_selectedType === "album";
+    if (Donemmynaija_typeInput) Donemmynaija_typeInput.value = Donemmynaija_selectedType;
+    if (Donemmynaija_singleFields) Donemmynaija_singleFields.classList.toggle("is-hidden", isAlbum);
+    if (Donemmynaija_albumFields) Donemmynaija_albumFields.classList.toggle("is-hidden", !isAlbum);
+    if (Donemmynaija_featBlock) Donemmynaija_featBlock.classList.toggle("is-hidden", Donemmynaija_selectedType !== "song");
+    if (Donemmynaija_typeLabel) Donemmynaija_typeLabel.textContent = `Uploading: ${Donemmynaija_typeNames[Donemmynaija_selectedType] || "Song"}`;
+  }
 
   Donemmynaija_typeCards.forEach((card) => {
     card.addEventListener("click", () => {
@@ -174,32 +159,40 @@
         const check = c.querySelector(".Donemmynaija_type_check");
         if (check) check.innerHTML = active ? "&#10003;" : "";
       });
-      if (Donemmynaija_typeInput) Donemmynaija_typeInput.value = Donemmynaija_selectedType;
-      if (Donemmynaija_albumExtra) {
-        Donemmynaija_albumExtra.classList.toggle("is-hidden", Donemmynaija_selectedType !== "album");
-      }
-      if (Donemmynaija_featBlock) {
-        const isSong = Donemmynaija_selectedType === "song";
-        Donemmynaija_featBlock.classList.toggle("is-hidden", !isSong);
-        if (Donemmynaija_featInput) Donemmynaija_featInput.required = isSong;
-      }
-      if (Donemmynaija_typeLabel) {
-        Donemmynaija_typeLabel.textContent = `Uploading: ${Donemmynaija_typeNames[Donemmynaija_selectedType] || "Song"}`;
-      }
+      syncUploadMode();
     });
   });
 
   if (Donemmynaija_nextBtn && Donemmynaija_uploadForm) {
     Donemmynaija_nextBtn.addEventListener("click", () => {
+      syncUploadMode();
       if (Donemmynaija_step1Actions) Donemmynaija_step1Actions.classList.add("is-hidden");
       Donemmynaija_uploadForm.classList.remove("is-hidden");
     });
   }
-
   if (Donemmynaija_backBtn && Donemmynaija_uploadForm) {
     Donemmynaija_backBtn.addEventListener("click", () => {
       Donemmynaija_uploadForm.classList.add("is-hidden");
       if (Donemmynaija_step1Actions) Donemmynaija_step1Actions.classList.remove("is-hidden");
+    });
+  }
+
+  const Donemmynaija_addTrackBtn = document.getElementById("Donemmynaija_add_track_btn");
+  const Donemmynaija_epTracksList = document.getElementById("Donemmynaija_ep_tracks_list");
+  if (Donemmynaija_addTrackBtn && Donemmynaija_epTracksList) {
+    Donemmynaija_addTrackBtn.addEventListener("click", () => {
+      const nextNum = Donemmynaija_epTracksList.querySelectorAll(".Donemmynaija_ep_track_card").length + 1;
+      const card = document.createElement("div");
+      card.className = "Donemmynaija_ep_track_card";
+      card.innerHTML = `
+        <div class="Donemmynaija_ep_track_label">Track ${nextNum}</div>
+        <label>Track Title <input type="text" name="ep_track_title" placeholder="Track ${nextNum} title" /></label>
+        <label>Featuring (A, B &amp; C or None) <input type="text" name="ep_track_featured" placeholder="e.g. Wizkid, Tems" /></label>
+        <label>Produced By <input type="text" name="ep_track_producer" placeholder="Producer name" /></label>
+        <label>Track Cover Artwork (optional) <input type="file" name="ep_track_cover" accept="image/*" /></label>
+        <label>Track Audio <input type="file" name="ep_track_audio" accept="audio/*" /></label>
+      `;
+      Donemmynaija_epTracksList.appendChild(card);
     });
   }
 
@@ -241,7 +234,6 @@
         } catch (_) {}
       }, 180);
     };
-
     Donemmynaija_featInput.addEventListener("input", updatePreviewAndLookup);
     Donemmynaija_featInput.addEventListener("blur", () => {
       const formatted = Donemmynaija_formatAmpersand(Donemmynaija_featInput.value);

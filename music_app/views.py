@@ -100,6 +100,7 @@ def Donemmynaija_discover_view(request):
         Donemmynaija_tracks = Donemmynaija_tracks.filter(
             Q(Donemmynaija_title__icontains=Donemmynaija_query)
             | Q(Donemmynaija_artist__icontains=Donemmynaija_query)
+            | Q(Donemmynaija_produced_by__icontains=Donemmynaija_query)
             | Q(Donemmynaija_featured_raw__icontains=Donemmynaija_query)
             | Q(Donemmynaija_featured_users__username__icontains=Donemmynaija_query)
             | Q(Donemmynaija_album__Donemmynaija_title__icontains=Donemmynaija_query)
@@ -108,7 +109,10 @@ def Donemmynaija_discover_view(request):
     if Donemmynaija_section == "charts":
         Donemmynaija_tracks = Donemmynaija_tracks.order_by("-Donemmynaija_plays")
 
-    Donemmynaija_albums = Donemmynaija_Album.objects.all()[:8]
+    Donemmynaija_albums = (
+        Donemmynaija_Album.objects.select_related("Donemmynaija_genre")
+        .prefetch_related("tracks")[:12]
+    )
 
     context = {
         "Donemmynaija_genres": Donemmynaija_genres,
@@ -123,6 +127,26 @@ def Donemmynaija_discover_view(request):
     return render(request, "music_app/Donemmynaija_discover.html", context)
 
 
+def Donemmynaija_album_detail_view(request, album_id):
+    album = get_object_or_404(
+        Donemmynaija_Album.objects.select_related("Donemmynaija_genre"),
+        pk=album_id,
+    )
+    album.Donemmynaija_refresh_featured_summary()
+    tracks = album.tracks.prefetch_related("Donemmynaija_featured_users").order_by(
+        "Donemmynaija_track_number", "id"
+    )
+    return render(
+        request,
+        "music_app/Donemmynaija_album_detail.html",
+        {
+            "Donemmynaija_album": album,
+            "Donemmynaija_tracks": tracks,
+            "Donemmynaija_active_section": "discover",
+        },
+    )
+
+
 def Donemmynaija_upload_view(request):
     if not request.user.is_authenticated:
         messages.info(request, "Please sign in or create an account to upload tracks.")
@@ -133,60 +157,144 @@ def Donemmynaija_upload_view(request):
     Donemmynaija_profile, _ = Donemmynaija_Profile.objects.get_or_create(
         Donemmynaija_user=request.user
     )
+    existing_tracks = Donemmynaija_Track.objects.filter(
+        Donemmynaija_uploader=request.user
+    ).order_by("-Donemmynaija_created_at")[:50]
 
     if request.method == "POST":
         upload_type = request.POST.get("upload_type", "song").strip()
         if upload_type not in {"song", "album", "non_musical"}:
             upload_type = "song"
 
-        title = request.POST.get("title", "").strip()
         artist = request.POST.get("artist", "").strip()
-        featured_raw = request.POST.get("featured_artists", "").strip()
         genre_id = request.POST.get("genre")
-        album_title = request.POST.get("album_title", "").strip()
-        cover = request.FILES.get("cover")
-        audio = request.FILES.get("audio")
+        genre = (
+            Donemmynaija_Genre.objects.filter(pk=genre_id).first()
+            if genre_id
+            else None
+        )
 
-        if upload_type == "song" and not featured_raw:
-            messages.error(
-                request,
-                "Single tracks require the Featuring field (add 1 or more featured artists, or 'None').",
-            )
-        elif not title or not artist or not audio:
-            messages.error(request, "Title, artist/creator name, and audio file are required.")
-        else:
-            genre = (
-                Donemmynaija_Genre.objects.filter(pk=genre_id).first()
-                if genre_id
-                else None
-            )
-            album_obj = None
-            if upload_type == "album":
+        if upload_type == "album":
+            album_title = request.POST.get("album_title", "").strip()
+            album_cover = request.FILES.get("album_cover")
+            existing_ids = [
+                int(x) for x in request.POST.getlist("existing_track_ids") if x.isdigit()
+            ]
+            track_titles = request.POST.getlist("ep_track_title")
+            track_features = request.POST.getlist("ep_track_featured")
+            track_producers = request.POST.getlist("ep_track_producer")
+            track_covers = request.FILES.getlist("ep_track_cover")
+            track_audios = request.FILES.getlist("ep_track_audio")
+
+            new_track_rows = []
+            for idx, audio_file in enumerate(track_audios):
+                t_title = (track_titles[idx] if idx < len(track_titles) else "").strip()
+                if t_title or audio_file:
+                    new_track_rows.append(
+                        (
+                            t_title or f"Track {idx + 1}",
+                            (track_features[idx] if idx < len(track_features) else "").strip(),
+                            (track_producers[idx] if idx < len(track_producers) else "").strip(),
+                            track_covers[idx] if idx < len(track_covers) else None,
+                            audio_file,
+                        )
+                    )
+
+            total_tracks = len(existing_ids) + len(new_track_rows)
+            if not album_title or not artist:
+                messages.error(request, "EP/Album title and primary artist name are required.")
+            elif total_tracks < 2:
+                messages.error(
+                    request,
+                    "An EP/Album must contain at least 2 tracks (new uploads and/or attached existing tracks).",
+                )
+            else:
                 album_obj = Donemmynaija_Album.objects.create(
                     Donemmynaija_uploader=request.user,
-                    Donemmynaija_title=album_title or title,
+                    Donemmynaija_title=album_title,
                     Donemmynaija_artist=artist,
-                    Donemmynaija_cover=cover,
+                    Donemmynaija_genre=genre,
+                    Donemmynaija_cover=album_cover,
                 )
 
-            cleaned_featured = (
-                "" if featured_raw.lower() in {"none", "n/a", "-"} else featured_raw
-            )
+                track_num = 1
+                for t_title, t_feat, t_prod, t_cover, t_audio in new_track_rows:
+                    cleaned_feat = "" if t_feat.lower() in {"none", "n/a", "-"} else t_feat
+                    track = Donemmynaija_Track.objects.create(
+                        Donemmynaija_uploader=request.user,
+                        Donemmynaija_upload_type="album",
+                        Donemmynaija_title=t_title,
+                        Donemmynaija_artist=artist,
+                        Donemmynaija_produced_by=t_prod,
+                        Donemmynaija_track_number=track_num,
+                        Donemmynaija_featured_raw=cleaned_feat,
+                        Donemmynaija_genre=genre,
+                        Donemmynaija_album=album_obj,
+                        Donemmynaija_cover=t_cover,
+                        Donemmynaija_audio=t_audio,
+                    )
+                    track.Donemmynaija_sync_featured_tags()
+                    track_num += 1
 
-            track = Donemmynaija_Track.objects.create(
-                Donemmynaija_uploader=request.user,
-                Donemmynaija_upload_type=upload_type,
-                Donemmynaija_title=title,
-                Donemmynaija_artist=artist,
-                Donemmynaija_featured_raw=cleaned_featured,
-                Donemmynaija_genre=genre,
-                Donemmynaija_album=album_obj,
-                Donemmynaija_cover=cover,
-                Donemmynaija_audio=audio,
-            )
-            track.Donemmynaija_sync_featured_tags()
-            messages.success(request, "Your upload is now live on Donemmynaija Music.")
-            return redirect("Donemmynaija_artist_dashboard")
+                for existing_track in Donemmynaija_Track.objects.filter(
+                    Donemmynaija_uploader=request.user,
+                    pk__in=existing_ids,
+                ):
+                    existing_track.Donemmynaija_album = album_obj
+                    existing_track.Donemmynaija_upload_type = "album"
+                    existing_track.Donemmynaija_track_number = track_num
+                    if not existing_track.Donemmynaija_genre and genre:
+                        existing_track.Donemmynaija_genre = genre
+                    existing_track.save(
+                        update_fields=[
+                            "Donemmynaija_album",
+                            "Donemmynaija_upload_type",
+                            "Donemmynaija_track_number",
+                            "Donemmynaija_genre",
+                        ]
+                    )
+                    existing_track.Donemmynaija_sync_featured_tags()
+                    track_num += 1
+
+                album_obj.Donemmynaija_refresh_featured_summary()
+                messages.success(
+                    request,
+                    f"Published '{album_obj.Donemmynaija_title}' with {track_num - 1} tracks.",
+                )
+                return redirect("Donemmynaija_album_detail", album_id=album_obj.pk)
+
+        else:
+            title = request.POST.get("title", "").strip()
+            produced_by = request.POST.get("produced_by", "").strip()
+            featured_raw = request.POST.get("featured_artists", "").strip()
+            cover = request.FILES.get("cover")
+            audio = request.FILES.get("audio")
+
+            if upload_type == "song" and not featured_raw:
+                messages.error(
+                    request,
+                    "Single tracks require the Featuring field (add 1 or more featured artists, or 'None').",
+                )
+            elif not title or not artist or not audio:
+                messages.error(request, "Title, artist/creator name, and audio file are required.")
+            else:
+                cleaned_featured = (
+                    "" if featured_raw.lower() in {"none", "n/a", "-"} else featured_raw
+                )
+                track = Donemmynaija_Track.objects.create(
+                    Donemmynaija_uploader=request.user,
+                    Donemmynaija_upload_type=upload_type,
+                    Donemmynaija_title=title,
+                    Donemmynaija_artist=artist,
+                    Donemmynaija_produced_by=produced_by,
+                    Donemmynaija_featured_raw=cleaned_featured,
+                    Donemmynaija_genre=genre,
+                    Donemmynaija_cover=cover,
+                    Donemmynaija_audio=audio,
+                )
+                track.Donemmynaija_sync_featured_tags()
+                messages.success(request, "Your upload is now live on Donemmynaija Music.")
+                return redirect("Donemmynaija_artist_dashboard")
 
     return render(
         request,
@@ -194,6 +302,7 @@ def Donemmynaija_upload_view(request):
         {
             "Donemmynaija_genres": Donemmynaija_genres,
             "Donemmynaija_default_artist": Donemmynaija_profile.Donemmynaija_display_name,
+            "Donemmynaija_existing_tracks": existing_tracks,
             "Donemmynaija_active_section": "upload",
         },
     )
@@ -238,10 +347,10 @@ def Donemmynaija_artist_dashboard_view(request):
 
     Donemmynaija_tracks = Donemmynaija_Track.objects.filter(
         Donemmynaija_uploader=request.user
-    ).select_related("Donemmynaija_genre")
+    ).select_related("Donemmynaija_genre", "Donemmynaija_album")
     Donemmynaija_albums = Donemmynaija_Album.objects.filter(
         Donemmynaija_uploader=request.user
-    )
+    ).prefetch_related("tracks")
     Donemmynaija_total_plays = (
         Donemmynaija_tracks.aggregate(total=Sum("Donemmynaija_plays"))["total"] or 0
     )

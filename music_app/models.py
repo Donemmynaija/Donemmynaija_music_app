@@ -26,6 +26,59 @@ def Donemmynaija_format_featured(names):
     return f"{', '.join(names[:-1])} & {names[-1]}"
 
 
+def Donemmynaija_resolve_featured_users_and_text(raw_text):
+    names = Donemmynaija_parse_featured_names(raw_text)
+    if not names:
+        return [], ""
+
+    User = get_user_model()
+    matched_ids = []
+    formatted = []
+
+    for name in names:
+        low = name.lower()
+        user = User.objects.filter(username__iexact=low).first()
+        if not user:
+            for candidate in User.objects.select_related("Donemmynaija_profile").only(
+                "id",
+                "username",
+                "first_name",
+                "last_name",
+                "Donemmynaija_profile__Donemmynaija_stage_name",
+            ):
+                profile = getattr(candidate, "Donemmynaija_profile", None)
+                stage = (
+                    profile.Donemmynaija_stage_name.strip().lower()
+                    if profile and profile.Donemmynaija_stage_name
+                    else ""
+                )
+                full_name = f"{candidate.first_name} {candidate.last_name}".strip().lower()
+                if low in {
+                    candidate.username.lower(),
+                    candidate.first_name.lower(),
+                    candidate.last_name.lower(),
+                    full_name,
+                    stage,
+                } and low:
+                    user = candidate
+                    break
+
+        if user:
+            if user.pk not in matched_ids:
+                matched_ids.append(user.pk)
+            profile = getattr(user, "Donemmynaija_profile", None)
+            display = (
+                profile.Donemmynaija_stage_name.strip()
+                if profile and profile.Donemmynaija_stage_name.strip()
+                else (f"{user.first_name} {user.last_name}".strip() or user.username)
+            )
+            formatted.append(display)
+        else:
+            formatted.append(name)
+
+    return matched_ids, Donemmynaija_format_featured(formatted)
+
+
 class Donemmynaija_Profile(models.Model):
     Donemmynaija_user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -76,20 +129,43 @@ class Donemmynaija_Album(models.Model):
     )
     Donemmynaija_title = models.CharField(max_length=160)
     Donemmynaija_artist = models.CharField(max_length=120)
+    Donemmynaija_genre = models.ForeignKey(
+        Donemmynaija_Genre,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="albums",
+    )
     Donemmynaija_cover = models.ImageField(upload_to="covers/", blank=True, null=True)
+    Donemmynaija_featured_summary = models.CharField(max_length=400, blank=True, default="")
     Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-Donemmynaija_created_at"]
 
+    def Donemmynaija_refresh_featured_summary(self):
+        names = []
+        for track in self.tracks.order_by("Donemmynaija_track_number", "id"):
+            for n in Donemmynaija_parse_featured_names(track.Donemmynaija_featured_raw):
+                if n.lower() not in {x.lower() for x in names}:
+                    names.append(n)
+        summary = Donemmynaija_format_featured(names)
+        if summary != self.Donemmynaija_featured_summary:
+            Donemmynaija_Album.objects.filter(pk=self.pk).update(
+                Donemmynaija_featured_summary=summary
+            )
+            self.Donemmynaija_featured_summary = summary
+        return summary
+
     def __str__(self):
-        return f"{self.Donemmynaija_title} — {self.Donemmynaija_artist}"
+        feat = f" feat. {self.Donemmynaija_featured_summary}" if self.Donemmynaija_featured_summary else ""
+        return f"{self.Donemmynaija_title} — {self.Donemmynaija_artist}{feat}"
 
 
 class Donemmynaija_Track(models.Model):
     UPLOAD_TYPES = [
         ("song", "Song"),
-        ("album", "Album / EP"),
+        ("album", "Album / EP Track"),
         ("non_musical", "Non-Musical"),
     ]
 
@@ -107,6 +183,8 @@ class Donemmynaija_Track(models.Model):
     )
     Donemmynaija_title = models.CharField(max_length=160)
     Donemmynaija_artist = models.CharField(max_length=120)
+    Donemmynaija_produced_by = models.CharField(max_length=180, blank=True, default="")
+    Donemmynaija_track_number = models.PositiveIntegerField(default=1)
     Donemmynaija_featured_raw = models.CharField(max_length=300, blank=True, default="")
     Donemmynaija_featured_users = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
@@ -137,50 +215,27 @@ class Donemmynaija_Track(models.Model):
     class Meta:
         ordering = ["-Donemmynaija_plays", "-Donemmynaija_created_at"]
 
+    @property
+    def Donemmynaija_effective_cover(self):
+        if self.Donemmynaija_cover:
+            return self.Donemmynaija_cover
+        if self.Donemmynaija_album and self.Donemmynaija_album.Donemmynaija_cover:
+            return self.Donemmynaija_album.Donemmynaija_cover
+        return None
+
     def Donemmynaija_sync_featured_tags(self):
-        names = Donemmynaija_parse_featured_names(self.Donemmynaija_featured_raw)
-        if not names:
-            self.Donemmynaija_featured_users.clear()
-            return []
-
-        User = get_user_model()
-        matched_users = []
-        formatted = []
-
-        for name in names:
-            low = name.lower()
-            user = User.objects.filter(username__iexact=low).first()
-            if not user:
-                for candidate in User.objects.only("id", "username", "first_name", "last_name"):
-                    full_name = f"{candidate.first_name} {candidate.last_name}".strip().lower()
-                    if low in {
-                        candidate.username.lower(),
-                        candidate.first_name.lower(),
-                        candidate.last_name.lower(),
-                        full_name,
-                    } and low:
-                        user = candidate
-                        break
-            if user:
-                matched_users.append(user.pk)
-                profile = getattr(user, "Donemmynaija_profile", None)
-                display = (
-                    profile.Donemmynaija_stage_name.strip()
-                    if profile and profile.Donemmynaija_stage_name.strip()
-                    else (f"{user.first_name} {user.last_name}".strip() or user.username)
-                )
-                formatted.append(display)
-            else:
-                formatted.append(name)
-
-        self.Donemmynaija_featured_users.set(matched_users)
-        formatted_text = Donemmynaija_format_featured(formatted)
+        matched_ids, formatted_text = Donemmynaija_resolve_featured_users_and_text(
+            self.Donemmynaija_featured_raw
+        )
+        self.Donemmynaija_featured_users.set(matched_ids)
         if formatted_text != self.Donemmynaija_featured_raw:
             Donemmynaija_Track.objects.filter(pk=self.pk).update(
                 Donemmynaija_featured_raw=formatted_text
             )
             self.Donemmynaija_featured_raw = formatted_text
-        return formatted
+        if self.Donemmynaija_album:
+            self.Donemmynaija_album.Donemmynaija_refresh_featured_summary()
+        return formatted_text
 
     @property
     def Donemmynaija_featured_display(self):

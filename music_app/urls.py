@@ -3,6 +3,7 @@ from . import views
 
 urlpatterns = [
     path("", views.Donemmynaija_discover_view, name="Donemmynaija_discover"),
+    path("album/<int:album_id>/", views.Donemmynaija_album_detail_view, name="Donemmynaija_album_detail"),
     path("upload/", views.Donemmynaija_upload_view, name="Donemmynaija_upload"),
     path("profile/", views.Donemmynaija_profile_view, name="Donemmynaija_profile"),
     path("dashboard/", views.Donemmynaija_artist_dashboard_view, name="Donemmynaija_artist_dashboard"),
