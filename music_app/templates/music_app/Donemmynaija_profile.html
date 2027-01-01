@@ -1,0 +1,36 @@
+{% extends "music_app/Donemmynaija_base.html" %}
+
+{% block title %}Profile — Donemmynaija Music{% endblock %}
+
+{% block content %}
+<section class="Donemmynaija_upload_box">
+  <div class="Donemmynaija_profile_header">
+    {% if Donemmynaija_profile.Donemmynaija_avatar %}
+      <img src="{{ Donemmynaija_profile.Donemmynaija_avatar.url }}" alt="{{ Donemmynaija_profile.Donemmynaija_display_name }}" class="Donemmynaija_profile_avatar_lg" />
+    {% else %}
+      <div class="Donemmynaija_profile_avatar_lg Donemmynaija_avatar_fallback">{{ Donemmynaija_profile.Donemmynaija_initials }}</div>
+    {% endif %}
+    <div>
+      <h1>{{ Donemmynaija_profile.Donemmynaija_display_name }}</h1>
+      <p class="Donemmynaija_auth_sub">@{{ user.username }}</p>
+    </div>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="Donemmynaija_form">
+    {% csrf_token %}
+    <label>
+      Stage / Artist Name
+      <input type="text" name="stage_name" value="{{ Donemmynaija_profile.Donemmynaija_stage_name }}" placeholder="e.g. Don Emmy" />
+    </label>
+    <label>
+      Bio
+      <textarea name="bio" rows="4" class="Donemmynaija_textarea" placeholder="Tell listeners about your sound...">{{ Donemmynaija_profile.Donemmynaija_bio }}</textarea>
+    </label>
+    <label>
+      Profile Picture
+      <input type="file" name="avatar" accept="image/*" />
+    </label>
+    <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Save Profile</button>
+  </form>
+</section>
+{% endblock %}

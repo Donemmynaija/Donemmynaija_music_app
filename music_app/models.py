@@ -2,6 +2,8 @@ import re
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import models
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 
 
 def Donemmynaija_parse_featured_names(raw_text):
@@ -22,6 +24,35 @@ def Donemmynaija_format_featured(names):
     if len(names) == 1:
         return names[0]
     return f"{', '.join(names[:-1])} & {names[-1]}"
+
+
+class Donemmynaija_Profile(models.Model):
+    Donemmynaija_user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_profile",
+    )
+    Donemmynaija_stage_name = models.CharField(max_length=120, blank=True, default="")
+    Donemmynaija_bio = models.TextField(blank=True, default="")
+    Donemmynaija_avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)
+
+    @property
+    def Donemmynaija_display_name(self):
+        return self.Donemmynaija_stage_name.strip() or self.Donemmynaija_user.username
+
+    @property
+    def Donemmynaija_initials(self):
+        name = self.Donemmynaija_display_name
+        return name[:2].upper() if name else "DM"
+
+    def __str__(self):
+        return f"Profile: {self.Donemmynaija_display_name}"
+
+
+@receiver(post_save, sender=settings.AUTH_USER_MODEL)
+def Donemmynaija_create_user_profile(sender, instance, created, **kwargs):
+    if created:
+        Donemmynaija_Profile.objects.get_or_create(Donemmynaija_user=instance)
 
 
 class Donemmynaija_Genre(models.Model):
@@ -132,7 +163,12 @@ class Donemmynaija_Track(models.Model):
                         break
             if user:
                 matched_users.append(user.pk)
-                display = f"{user.first_name} {user.last_name}".strip() or user.username
+                profile = getattr(user, "Donemmynaija_profile", None)
+                display = (
+                    profile.Donemmynaija_stage_name.strip()
+                    if profile and profile.Donemmynaija_stage_name.strip()
+                    else (f"{user.first_name} {user.last_name}".strip() or user.username)
+                )
                 formatted.append(display)
             else:
                 formatted.append(name)

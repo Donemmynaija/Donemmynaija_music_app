@@ -2,12 +2,17 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.forms import UserCreationForm
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
-from .models import Donemmynaija_Album, Donemmynaija_Genre, Donemmynaija_Track
+from .models import (
+    Donemmynaija_Album,
+    Donemmynaija_Genre,
+    Donemmynaija_Profile,
+    Donemmynaija_Track,
+)
 
 
 def Donemmynaija_signup_view(request):
@@ -112,7 +117,6 @@ def Donemmynaija_discover_view(request):
         "Donemmynaija_query": Donemmynaija_query,
         "Donemmynaija_active_genre": Donemmynaija_genre_slug or "all",
         "Donemmynaija_active_section": Donemmynaija_section,
-        "Donemmynaija_signup_form": UserCreationForm(),
         "Donemmynaija_auth_required": request.GET.get("auth_required") == "1",
         "Donemmynaija_next": request.GET.get("next", ""),
     }
@@ -126,8 +130,8 @@ def Donemmynaija_upload_view(request):
         return redirect(f"{reverse('Donemmynaija_discover')}?{query}")
 
     Donemmynaija_genres = Donemmynaija_Genre.objects.all()
-    Donemmynaija_albums = Donemmynaija_Album.objects.filter(
-        Donemmynaija_uploader=request.user
+    Donemmynaija_profile, _ = Donemmynaija_Profile.objects.get_or_create(
+        Donemmynaija_user=request.user
     )
 
     if request.method == "POST":
@@ -165,7 +169,9 @@ def Donemmynaija_upload_view(request):
                     Donemmynaija_cover=cover,
                 )
 
-            cleaned_featured = "" if featured_raw.lower() in {"none", "n/a", "-"} else featured_raw
+            cleaned_featured = (
+                "" if featured_raw.lower() in {"none", "n/a", "-"} else featured_raw
+            )
 
             track = Donemmynaija_Track.objects.create(
                 Donemmynaija_uploader=request.user,
@@ -178,25 +184,85 @@ def Donemmynaija_upload_view(request):
                 Donemmynaija_cover=cover,
                 Donemmynaija_audio=audio,
             )
-            tagged = track.Donemmynaija_sync_featured_tags()
-            if tagged:
-                messages.success(
-                    request,
-                    f"Published! Featured: {track.Donemmynaija_featured_display}.",
-                )
-            else:
-                messages.success(request, "Your upload is now live on Donemmynaija Music.")
-            return redirect("Donemmynaija_discover")
+            track.Donemmynaija_sync_featured_tags()
+            messages.success(request, "Your upload is now live on Donemmynaija Music.")
+            return redirect("Donemmynaija_artist_dashboard")
 
     return render(
         request,
         "music_app/Donemmynaija_upload.html",
         {
             "Donemmynaija_genres": Donemmynaija_genres,
-            "Donemmynaija_albums": Donemmynaija_albums,
-            "Donemmynaija_signup_form": UserCreationForm(),
+            "Donemmynaija_default_artist": Donemmynaija_profile.Donemmynaija_display_name,
             "Donemmynaija_active_section": "upload",
         },
+    )
+
+
+def Donemmynaija_profile_view(request):
+    if not request.user.is_authenticated:
+        query = urlencode({"auth_required": "1", "next": reverse("Donemmynaija_profile")})
+        return redirect(f"{reverse('Donemmynaija_discover')}?{query}")
+
+    Donemmynaija_profile, _ = Donemmynaija_Profile.objects.get_or_create(
+        Donemmynaija_user=request.user
+    )
+
+    if request.method == "POST":
+        Donemmynaija_profile.Donemmynaija_stage_name = request.POST.get(
+            "stage_name", ""
+        ).strip()
+        Donemmynaija_profile.Donemmynaija_bio = request.POST.get("bio", "").strip()
+        if request.FILES.get("avatar"):
+            Donemmynaija_profile.Donemmynaija_avatar = request.FILES["avatar"]
+        Donemmynaija_profile.save()
+        messages.success(request, "Profile updated.")
+        return redirect("Donemmynaija_profile")
+
+    return render(
+        request,
+        "music_app/Donemmynaija_profile.html",
+        {
+            "Donemmynaija_profile": Donemmynaija_profile,
+            "Donemmynaija_active_section": "profile",
+        },
+    )
+
+
+def Donemmynaija_artist_dashboard_view(request):
+    if not request.user.is_authenticated:
+        query = urlencode(
+            {"auth_required": "1", "next": reverse("Donemmynaija_artist_dashboard")}
+        )
+        return redirect(f"{reverse('Donemmynaija_discover')}?{query}")
+
+    Donemmynaija_tracks = Donemmynaija_Track.objects.filter(
+        Donemmynaija_uploader=request.user
+    ).select_related("Donemmynaija_genre")
+    Donemmynaija_albums = Donemmynaija_Album.objects.filter(
+        Donemmynaija_uploader=request.user
+    )
+    Donemmynaija_total_plays = (
+        Donemmynaija_tracks.aggregate(total=Sum("Donemmynaija_plays"))["total"] or 0
+    )
+
+    return render(
+        request,
+        "music_app/Donemmynaija_artist_dashboard.html",
+        {
+            "Donemmynaija_tracks": Donemmynaija_tracks,
+            "Donemmynaija_albums": Donemmynaija_albums,
+            "Donemmynaija_total_plays": Donemmynaija_total_plays,
+            "Donemmynaija_active_section": "dashboard",
+        },
+    )
+
+
+def Donemmynaija_service_view(request):
+    return render(
+        request,
+        "music_app/Donemmynaija_service.html",
+        {"Donemmynaija_active_section": "service"},
     )
 
 
@@ -210,11 +276,17 @@ def Donemmynaija_artist_lookup_view(request):
         Q(username__icontains=q)
         | Q(first_name__icontains=q)
         | Q(last_name__icontains=q)
-    )[:8]
+        | Q(Donemmynaija_profile__Donemmynaija_stage_name__icontains=q)
+    ).select_related("Donemmynaija_profile")[:8]
     data = [
         {
             "username": u.username,
-            "display_name": f"{u.first_name} {u.last_name}".strip() or u.username,
+            "display_name": (
+                u.Donemmynaija_profile.Donemmynaija_stage_name.strip()
+                if hasattr(u, "Donemmynaija_profile")
+                and u.Donemmynaija_profile.Donemmynaija_stage_name.strip()
+                else (f"{u.first_name} {u.last_name}".strip() or u.username)
+            ),
         }
         for u in matches
     ]

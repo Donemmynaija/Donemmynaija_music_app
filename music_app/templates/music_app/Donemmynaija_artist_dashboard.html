@@ -1,0 +1,57 @@
+{% extends "music_app/Donemmynaija_base.html" %}
+
+{% block title %}Artist Dashboard — Donemmynaija Music{% endblock %}
+
+{% block content %}
+<section class="Donemmynaija_section">
+  <div class="Donemmynaija_dash_head">
+    <div>
+      <span class="Donemmynaija_eyebrow">ARTIST STUDIO</span>
+      <h1>Artist Dashboard</h1>
+    </div>
+    <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_btn_primary">+ Upload New</a>
+  </div>
+
+  <div class="Donemmynaija_stats_grid">
+    <div class="Donemmynaija_stat_card">
+      <div class="Donemmynaija_stat_label">Published Tracks</div>
+      <div class="Donemmynaija_stat_value">{{ Donemmynaija_tracks|length }}</div>
+    </div>
+    <div class="Donemmynaija_stat_card">
+      <div class="Donemmynaija_stat_label">Albums / EPs</div>
+      <div class="Donemmynaija_stat_value">{{ Donemmynaija_albums|length }}</div>
+    </div>
+    <div class="Donemmynaija_stat_card">
+      <div class="Donemmynaija_stat_label">Total Plays</div>
+      <div class="Donemmynaija_stat_value">{{ Donemmynaija_total_plays }}</div>
+    </div>
+  </div>
+
+  <div class="Donemmynaija_grid">
+    {% for track in Donemmynaija_tracks %}
+      <article
+        class="Donemmynaija_card Donemmynaija_play_trigger"
+        data-track-id="{{ track.id }}"
+        data-title="{{ track.Donemmynaija_title }}"
+        data-artist="{{ track.Donemmynaija_artist }}{% if track.Donemmynaija_featured_display %} feat. {{ track.Donemmynaija_featured_display }}{% endif %}"
+        data-audio="{{ track.Donemmynaija_audio.url }}"
+        data-cover="{% if track.Donemmynaija_cover %}{{ track.Donemmynaija_cover.url }}{% endif %}"
+      >
+        <div class="Donemmynaija_cover_wrap">
+          {% if track.Donemmynaija_cover %}
+            <img src="{{ track.Donemmynaija_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
+          {% else %}
+            <div class="Donemmynaija_cover_placeholder">DM</div>
+          {% endif %}
+          <span class="Donemmynaija_play_chip">&#9654;</span>
+        </div>
+        <div class="Donemmynaija_card_artist">{{ track.Donemmynaija_artist }}</div>
+        <div class="Donemmynaija_card_title">{{ track.Donemmynaija_title }}</div>
+        <div class="Donemmynaija_card_plays" id="Donemmynaija_plays_{{ track.id }}">{{ track.Donemmynaija_plays }} plays</div>
+      </article>
+    {% empty %}
+      <p class="Donemmynaija_empty">You haven't uploaded any tracks yet.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

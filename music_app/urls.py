@@ -4,6 +4,9 @@ from . import views
 urlpatterns = [
     path("", views.Donemmynaija_discover_view, name="Donemmynaija_discover"),
     path("upload/", views.Donemmynaija_upload_view, name="Donemmynaija_upload"),
+    path("profile/", views.Donemmynaija_profile_view, name="Donemmynaija_profile"),
+    path("dashboard/", views.Donemmynaija_artist_dashboard_view, name="Donemmynaija_artist_dashboard"),
+    path("service/", views.Donemmynaija_service_view, name="Donemmynaija_service"),
     path("signup/", views.Donemmynaija_signup_view, name="Donemmynaija_signup"),
     path("signin/", views.Donemmynaija_signin_view, name="Donemmynaija_signin"),
     path("signout/", views.Donemmynaija_signout_view, name="Donemmynaija_signout"),

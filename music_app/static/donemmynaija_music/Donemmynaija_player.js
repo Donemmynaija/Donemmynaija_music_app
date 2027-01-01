@@ -15,6 +15,26 @@
     return match ? match[1] : "";
   }
 
+  const Donemmynaija_profileMenu = document.getElementById("Donemmynaija_profile_menu");
+  const Donemmynaija_avatarTrigger = document.getElementById("Donemmynaija_avatar_trigger");
+  if (Donemmynaija_profileMenu && Donemmynaija_avatarTrigger) {
+    let Donemmynaija_hoverTimer = null;
+    const setOpen = (open) => {
+      Donemmynaija_profileMenu.classList.toggle("is-open", open);
+      Donemmynaija_avatarTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    Donemmynaija_profileMenu.addEventListener("mouseenter", () => {
+      clearTimeout(Donemmynaija_hoverTimer);
+      setOpen(true);
+    });
+    Donemmynaija_profileMenu.addEventListener("mouseleave", () => {
+      Donemmynaija_hoverTimer = setTimeout(() => setOpen(false), 120);
+    });
+    document.addEventListener("click", (e) => {
+      if (!Donemmynaija_profileMenu.contains(e.target)) setOpen(false);
+    });
+  }
+
   document.querySelectorAll(".Donemmynaija_play_trigger").forEach((card) => {
     card.addEventListener("click", async () => {
       const trackId = card.dataset.trackId;
