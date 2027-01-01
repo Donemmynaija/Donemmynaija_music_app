@@ -1,0 +1,21 @@
+{% extends "music_app/Donemmynaija_base.html" %}
+
+{% block title %}Sign Up — Donemmynaija Music{% endblock %}
+
+{% block content %}
+<section class="Donemmynaija_upload_box">
+  <h1>Create Your Account</h1>
+  <p class="Donemmynaija_auth_sub">Join Donemmynaija Music to stream, tag artists, and upload tracks.</p>
+
+  <form method="post" class="Donemmynaija_form">
+    {% csrf_token %}
+    {% if Donemmynaija_next %}<input type="hidden" name="next" value="{{ Donemmynaija_next }}" />{% endif %}
+    {{ Donemmynaija_form.as_p }}
+    <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Sign Up</button>
+  </form>
+
+  <p class="Donemmynaija_auth_switch">
+    Already have an account? <a href="{% url 'Donemmynaija_signin' %}{% if Donemmynaija_next %}?next={{ Donemmynaija_next }}{% endif %}">Sign In</a>
+  </p>
+</section>
+{% endblock %}

@@ -1,0 +1,181 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Donemmynaija Music — Stream & Discover{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'donemmynaija_music/Donemmynaija_style.css' %}" />
+</head>
+<body class="Donemmynaija_body">
+  <header class="Donemmynaija_topbar">
+    <div class="Donemmynaija_brand_group">
+      <a href="{% url 'Donemmynaija_discover' %}" class="Donemmynaija_logo">
+        <span class="Donemmynaija_logo_badge">DM</span>
+        <span>Donemmynaija</span>
+      </a>
+      <span class="Donemmynaija_tier_pill">PRO AUDIO</span>
+    </div>
+
+    <form method="get" action="{% url 'Donemmynaija_discover' %}" class="Donemmynaija_search_form">
+      <input
+        type="text"
+        name="q"
+        value="{{ Donemmynaija_query }}"
+        placeholder="Search artists, songs, features, albums..."
+        class="Donemmynaija_search_input"
+      />
+    </form>
+
+    <div class="Donemmynaija_top_actions">
+      {% if user.is_authenticated %}
+        <span class="Donemmynaija_user_badge">@{{ user.username }}</span>
+        <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_upload_btn">+ Upload</a>
+        <form method="post" action="{% url 'Donemmynaija_signout' %}" class="Donemmynaija_inline_form">
+          {% csrf_token %}
+          <button type="submit" class="Donemmynaija_ghost_btn">Sign Out</button>
+        </form>
+      {% else %}
+        <button type="button" class="Donemmynaija_ghost_btn" data-auth-open="signin">Sign In</button>
+        <button type="button" class="Donemmynaija_upload_btn Donemmynaija_btn_reset" data-auth-open="signup">Sign Up</button>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="Donemmynaija_shell">
+    <aside class="Donemmynaija_sidebar">
+      <div class="Donemmynaija_nav_label">BROWSE</div>
+      <nav class="Donemmynaija_nav_list">
+        <a href="{% url 'Donemmynaija_discover' %}" class="Donemmynaija_nav_link {% if Donemmynaija_active_section == 'discover' %}is-active{% endif %}">
+          Discover
+        </a>
+        <a href="{% url 'Donemmynaija_discover' %}?section=charts" class="Donemmynaija_nav_link {% if Donemmynaija_active_section == 'charts' %}is-active{% endif %}">
+          Top Charts
+        </a>
+        {% if user.is_authenticated %}
+          <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_nav_link {% if Donemmynaija_active_section == 'upload' %}is-active{% endif %}">
+            Upload Track
+          </a>
+        {% else %}
+          <button type="button" class="Donemmynaija_nav_link Donemmynaija_nav_btn" data-auth-open="signin">
+            Upload Track
+          </button>
+        {% endif %}
+      </nav>
+    </aside>
+
+    <main class="Donemmynaija_main">
+      {% if messages %}
+        <div class="Donemmynaija_messages">
+          {% for message in messages %}
+            <div class="Donemmynaija_toast">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% block content %}{% endblock %}
+
+      <footer class="Donemmynaija_footer">
+        <div class="Donemmynaija_footer_links">
+          <a href="{% url 'Donemmynaija_discover' %}">Discover</a>
+          <a href="{% url 'Donemmynaija_discover' %}?section=charts">Charts</a>
+          {% if user.is_authenticated %}
+            <a href="{% url 'Donemmynaija_upload' %}">Creators</a>
+            <form method="post" action="{% url 'Donemmynaija_signout' %}" class="Donemmynaija_inline_form">
+              {% csrf_token %}
+              <button type="submit" class="Donemmynaija_footer_btn">Sign Out</button>
+            </form>
+          {% else %}
+            <button type="button" class="Donemmynaija_footer_btn" data-auth-open="signin">Creators</button>
+            <button type="button" class="Donemmynaija_footer_btn" data-auth-open="signin">Sign In</button>
+            <button type="button" class="Donemmynaija_footer_btn" data-auth-open="signup">Sign Up</button>
+          {% endif %}
+        </div>
+        <p class="Donemmynaija_footer_credit">
+          Developed by Donemmynaija Software Development &copy; 2015–<span id="Donemmynaija_year">2027</span>
+        </p>
+      </footer>
+    </main>
+  </div>
+
+  {% if not user.is_authenticated %}
+  <div
+    class="Donemmynaija_auth_backdrop"
+    id="Donemmynaija_auth_modal"
+    data-auth-required="{% if Donemmynaija_auth_required %}1{% else %}0{% endif %}"
+    aria-hidden="true"
+  >
+    <div class="Donemmynaija_auth_dialog" role="dialog" aria-modal="true" aria-labelledby="Donemmynaija_auth_heading">
+      <button type="button" class="Donemmynaija_auth_close" id="Donemmynaija_auth_close" aria-label="Close">&times;</button>
+
+      <div class="Donemmynaija_auth_brand">
+        <span class="Donemmynaija_logo_badge Donemmynaija_logo_badge_lg">DM</span>
+        <div id="Donemmynaija_auth_heading" class="Donemmynaija_auth_title">SIGN UP OR LOGIN TO DONEMMYNAIJA</div>
+        <p class="Donemmynaija_auth_subtitle">Stream lossless picks, tag artists, and publish tracks.</p>
+      </div>
+
+      <div class="Donemmynaija_auth_tabs" role="tablist">
+        <button type="button" class="Donemmynaija_auth_tab is-active" data-auth-tab="signin">Sign In</button>
+        <button type="button" class="Donemmynaija_auth_tab" data-auth-tab="signup">Create Account</button>
+      </div>
+
+      <div class="Donemmynaija_auth_providers">
+        <button type="button" class="Donemmynaija_provider_btn" data-provider="Google">
+          <span class="Donemmynaija_provider_icon is-google">G</span>
+          <span>Continue with Google</span>
+        </button>
+        <button type="button" class="Donemmynaija_provider_btn" data-provider="Apple">
+          <span class="Donemmynaija_provider_icon is-apple">&#63743;</span>
+          <span>Continue with Apple</span>
+        </button>
+        <button type="button" class="Donemmynaija_provider_btn" data-provider="Facebook">
+          <span class="Donemmynaija_provider_icon is-fb">f</span>
+          <span>Continue with Facebook</span>
+        </button>
+      </div>
+
+      <div class="Donemmynaija_auth_divider"><span>OR USE CREDENTIALS</span></div>
+      <div class="Donemmynaija_auth_note" id="Donemmynaija_provider_note"></div>
+
+      <form method="post" action="{% url 'Donemmynaija_signin' %}" class="Donemmynaija_form Donemmynaija_auth_panel" id="Donemmynaija_panel_signin">
+        {% csrf_token %}
+        {% if Donemmynaija_next %}<input type="hidden" name="next" value="{{ Donemmynaija_next }}" />{% endif %}
+        <label>
+          Username
+          <input type="text" name="username" required autocomplete="username" placeholder="Enter your username" />
+        </label>
+        <label>
+          Password
+          <input type="password" name="password" required autocomplete="current-password" placeholder="Enter your password" />
+        </label>
+        <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Continue with Account</button>
+      </form>
+
+      <form method="post" action="{% url 'Donemmynaija_signup' %}" class="Donemmynaija_form Donemmynaija_auth_panel is-hidden" id="Donemmynaija_panel_signup">
+        {% csrf_token %}
+        {% if Donemmynaija_next %}<input type="hidden" name="next" value="{{ Donemmynaija_next }}" />{% endif %}
+        {{ Donemmynaija_signup_form.as_p }}
+        <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Create Donemmynaija ID</button>
+      </form>
+
+      <p class="Donemmynaija_auth_legal">
+        By continuing, you agree to the Donemmynaija Music Terms of Service and Privacy Policy.
+      </p>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="Donemmynaija_player_bar" id="Donemmynaija_player_bar">
+    <div class="Donemmynaija_player_meta">
+      <img id="Donemmynaija_player_cover" src="" alt="" class="Donemmynaija_player_cover" />
+      <div>
+        <div id="Donemmynaija_player_title" class="Donemmynaija_player_title">Select a track to play</div>
+        <div id="Donemmynaija_player_artist" class="Donemmynaija_player_artist">Donemmynaija Music</div>
+      </div>
+    </div>
+    <audio id="Donemmynaija_audio_el" controls class="Donemmynaija_audio_el"></audio>
+  </div>
+
+  <script src="{% static 'donemmynaija_music/Donemmynaija_player.js' %}"></script>
+</body>
+</html>
