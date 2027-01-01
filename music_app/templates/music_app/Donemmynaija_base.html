@@ -134,6 +134,7 @@
     id="Donemmynaija_auth_modal"
     data-auth-required="{% if Donemmynaija_auth_required %}1{% else %}0{% endif %}"
     aria-hidden="true"
+    style="display:none;"
   >
     <div class="Donemmynaija_auth_dialog" role="dialog" aria-modal="true" aria-labelledby="Donemmynaija_auth_heading">
       <button type="button" class="Donemmynaija_auth_close" id="Donemmynaija_auth_close" aria-label="Close">&times;</button>
@@ -172,7 +173,13 @@
         {% csrf_token %}
         {% if Donemmynaija_next %}<input type="hidden" name="next" value="{{ Donemmynaija_next }}" />{% endif %}
         <label>Email or Gmail Address <input type="email" name="email" required placeholder="you@gmail.com" /></label>
-        {{ Donemmynaija_signup_form.as_p }}
+        {% if Donemmynaija_signup_form %}
+          {{ Donemmynaija_signup_form.as_p }}
+        {% else %}
+          <label>Username <input type="text" name="username" required autocomplete="username" placeholder="Choose a username" /></label>
+          <label>Password <input type="password" name="password1" required autocomplete="new-password" placeholder="Create password" /></label>
+          <label>Confirm Password <input type="password" name="password2" required autocomplete="new-password" placeholder="Repeat password" /></label>
+        {% endif %}
         <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Create Donemmynaija ID</button>
       </form>
       <p class="Donemmynaija_auth_legal">By continuing, you agree to the Donemmynaija Music Terms of Service and Privacy Policy.</p>

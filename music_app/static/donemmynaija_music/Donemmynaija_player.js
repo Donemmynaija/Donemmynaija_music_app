@@ -86,10 +86,12 @@
     }
     function Donemmynaija_openModal(mode) {
       Donemmynaija_setAuthTab(mode === "signup" ? "signup" : "signin");
+      Donemmynaija_modal.style.display = "flex";
       Donemmynaija_modal.classList.add("is-open");
       Donemmynaija_modal.setAttribute("aria-hidden", "false");
     }
     function Donemmynaija_closeModal() {
+      Donemmynaija_modal.style.display = "none";
       Donemmynaija_modal.classList.remove("is-open");
       Donemmynaija_modal.setAttribute("aria-hidden", "true");
     }
