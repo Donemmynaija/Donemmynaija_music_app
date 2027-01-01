@@ -1,13 +1,14 @@
 {% extends "music_app/Donemmynaija_base.html" %}
 
-{% block title %}{{ Donemmynaija_profile.Donemmynaija_display_name }} — Donemmynaija Music{% endblock %}
+{% block title %}@{{ Donemmynaija_profile_view_obj.Donemmynaija_username }} — Donemmynaija Music{% endblock %}
 
 {% block content %}
+{% with p=Donemmynaija_profile_view_obj %}
 <section class="Donemmynaija_pro_profile">
   <div class="Donemmynaija_pro_hero">
     <div class="Donemmynaija_pro_banner">
-      {% if Donemmynaija_profile.Donemmynaija_banner %}
-        <img src="{{ Donemmynaija_profile.Donemmynaija_banner.url }}" alt="Profile banner" />
+      {% if p.Donemmynaija_banner %}
+        <img src="{{ p.Donemmynaija_banner.url }}" alt="Banner for @{{ p.Donemmynaija_username }}" />
       {% else %}
         <div class="Donemmynaija_pro_banner_fallback"></div>
       {% endif %}
@@ -17,259 +18,113 @@
     <div class="Donemmynaija_pro_header_row">
       <div class="Donemmynaija_pro_identity">
         <div class="Donemmynaija_pro_avatar_ring">
-          {% if Donemmynaija_profile.Donemmynaija_avatar %}
-            <img src="{{ Donemmynaija_profile.Donemmynaija_avatar.url }}" alt="{{ Donemmynaija_profile.Donemmynaija_display_name }}" />
+          {% if p.Donemmynaija_avatar %}
+            <img src="{{ p.Donemmynaija_avatar.url }}" alt="{{ p.Donemmynaija_display_name }}" />
           {% else %}
-            <span class="Donemmynaija_avatar_fallback Donemmynaija_pro_avatar_txt">{{ Donemmynaija_profile.Donemmynaija_initials }}</span>
+            <div class="Donemmynaija_cover_placeholder Donemmynaija_pro_avatar_txt">{{ p.Donemmynaija_initials }}</div>
           {% endif %}
         </div>
 
-        <div class="Donemmynaija_pro_titles">
+        <div>
           <div class="Donemmynaija_pro_name_line">
-            <h1>{{ Donemmynaija_profile.Donemmynaija_display_name }}</h1>
-            <span class="Donemmynaija_pro_badge">ARTIST</span>
+            <h1>{{ p.Donemmynaija_display_name|default:p.Donemmynaija_username }}</h1>
+            {% if p.Donemmynaija_verification_tier == "full_blue" %}
+              <span class="Donemmynaija_badge is-full-blue" title="Full Blue Monetization Mark">&#10003;</span>
+              <span class="Donemmynaija_pro_badge">FULL BLUE &bull; MONETIZED</span>
+            {% else %}
+              <span class="Donemmynaija_badge is-light" title="Light Verification Mark">&#10003;</span>
+              <span class="Donemmynaija_pro_badge">LIGHT MARK</span>
+            {% endif %}
           </div>
-          <div class="Donemmynaija_pro_handle">@{{ Donemmynaija_target_user.username }}</div>
-          <p class="Donemmynaija_pro_bio">
-            {{ Donemmynaija_profile.Donemmynaija_bio|default:"Independent artist on Donemmynaija Music." }}
-          </p>
+          <div class="Donemmynaija_pro_handle">@{{ p.Donemmynaija_username }}</div>
+          {% if p.Donemmynaija_bio %}
+            <p class="Donemmynaija_pro_bio">{{ p.Donemmynaija_bio }}</p>
+          {% endif %}
         </div>
       </div>
 
       <div class="Donemmynaija_pro_metrics_wrap">
         <div class="Donemmynaija_pro_stats">
           <div class="Donemmynaija_pro_stat">
-            <span class="Donemmynaija_pro_stat_num">{{ Donemmynaija_total_plays }}</span>
-            <span class="Donemmynaija_pro_stat_lbl">Total Plays</span>
+            <span class="Donemmynaija_pro_stat_num">{{ p.Donemmynaija_songs_count }}</span>
+            <span class="Donemmynaija_pro_stat_lbl">Songs</span>
           </div>
           <div class="Donemmynaija_pro_stat">
-            <span class="Donemmynaija_pro_stat_num">{{ Donemmynaija_followers_count }}</span>
+            <span class="Donemmynaija_pro_stat_num">{{ p.Donemmynaija_followers_count }}</span>
             <span class="Donemmynaija_pro_stat_lbl">Followers</span>
           </div>
           <div class="Donemmynaija_pro_stat">
-            <span class="Donemmynaija_pro_stat_num">{{ Donemmynaija_tracks|length }}</span>
-            <span class="Donemmynaija_pro_stat_lbl">Releases</span>
+            <span class="Donemmynaija_pro_stat_num">{{ p.Donemmynaija_total_plays }}</span>
+            <span class="Donemmynaija_pro_stat_lbl">Plays</span>
           </div>
         </div>
 
         <div class="Donemmynaija_pro_actions">
-          {% if Donemmynaija_is_owner %}
-            <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_btn_primary">+ Upload Release</a>
-            <button type="button" class="Donemmynaija_ghost_btn" data-profile-tab="edit">Edit Profile</button>
-          {% elif user.is_authenticated %}
-            <form method="post" action="{% url 'Donemmynaija_toggle_follow' Donemmynaija_target_user.username %}" class="Donemmynaija_inline_form">
-              {% csrf_token %}
-              <button type="submit" class="Donemmynaija_btn_primary">
-                {% if Donemmynaija_is_following %}Following{% else %}Follow{% endif %}
-              </button>
-            </form>
-          {% endif %}
+          <a href="{% url 'Donemmynaija_edit_profile' %}" class="Donemmynaija_ghost_btn">Edit Profile</a>
+          <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_upload_btn">+ Upload Track</a>
+          <a href="{% url 'Donemmynaija_artist_dashboard' %}" class="Donemmynaija_ghost_btn">Artist Dashboard</a>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="Donemmynaija_pro_tabs" role="tablist">
-    <button type="button" class="Donemmynaija_pro_tab is-active" data-profile-tab="all">All</button>
-    <button type="button" class="Donemmynaija_pro_tab" data-profile-tab="songs">Top Songs</button>
-    <button type="button" class="Donemmynaija_pro_tab" data-profile-tab="albums">Albums / EPs</button>
-    <button type="button" class="Donemmynaija_pro_tab" data-profile-tab="featured">Featured On</button>
-    {% if Donemmynaija_is_owner %}
-      <button type="button" class="Donemmynaija_pro_tab" data-profile-tab="edit">Edit Profile</button>
+  <div class="Donemmynaija_section">
+    <div class="Donemmynaija_section_head">
+      <h2>YOUR TRACKS</h2>
+    </div>
+    {% if Donemmynaija_tracks %}
+      <div class="Donemmynaija_grid">
+        {% for track in Donemmynaija_tracks %}
+          <div
+            class="Donemmynaija_card Donemmynaija_play_trigger"
+            data-track-id="{{ track.id }}"
+            data-title="{{ track.Donemmynaija_title }}"
+            data-artist="{{ p.Donemmynaija_display_name|default:p.Donemmynaija_username }}"
+            data-audio="{% if track.Donemmynaija_audio_file %}{{ track.Donemmynaija_audio_file.url }}{% endif %}"
+            data-cover="{% if track.Donemmynaija_cover_file %}{{ track.Donemmynaija_cover_file.url }}{% endif %}"
+          >
+            <div class="Donemmynaija_cover_wrap">
+              {% if track.Donemmynaija_cover_file %}
+                <img src="{{ track.Donemmynaija_cover_file.url }}" alt="{{ track.Donemmynaija_title }}" />
+              {% else %}
+                <div class="Donemmynaija_cover_placeholder">&#9835;</div>
+              {% endif %}
+              <div class="Donemmynaija_play_chip">&#9654;</div>
+            </div>
+            <div class="Donemmynaija_card_title">{{ track.Donemmynaija_title }}</div>
+            <div class="Donemmynaija_card_plays" id="Donemmynaija_plays_{{ track.id }}">{{ track.Donemmynaija_plays }} plays</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="Donemmynaija_auth_sub">No tracks uploaded yet.</p>
     {% endif %}
   </div>
 
-  <div class="Donemmynaija_pro_panel" data-profile-panel="all">
-    <div class="Donemmynaija_section">
-      <div class="Donemmynaija_section_head"><h2>HIGHLIGHTED</h2></div>
+  <div class="Donemmynaija_section">
+    <div class="Donemmynaija_section_head">
+      <h2>YOUR ALBUMS &amp; EPS</h2>
+    </div>
+    {% if Donemmynaija_albums %}
       <div class="Donemmynaija_grid">
-        {% for track in Donemmynaija_highlighted_tracks %}
-          <article
-            class="Donemmynaija_card Donemmynaija_play_trigger"
-            data-track-id="{{ track.id }}"
-            data-title="{{ track.Donemmynaija_title }}"
-            data-artist="{{ track.Donemmynaija_artist }}{% if track.Donemmynaija_featured_display %} feat. {{ track.Donemmynaija_featured_display }}{% endif %}"
-            data-audio="{{ track.Donemmynaija_audio.url }}"
-            data-cover="{% if track.Donemmynaija_effective_cover %}{{ track.Donemmynaija_effective_cover.url }}{% endif %}"
-          >
+        {% for album in Donemmynaija_albums %}
+          <a href="{% url 'Donemmynaija_album_detail' album.id %}" class="Donemmynaija_card Donemmynaija_card_link">
             <div class="Donemmynaija_cover_wrap">
-              {% if track.Donemmynaija_effective_cover %}
-                <img src="{{ track.Donemmynaija_effective_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
+              {% if album.Donemmynaija_cover_file %}
+                <img src="{{ album.Donemmynaija_cover_file.url }}" alt="{{ album.Donemmynaija_title }}" />
               {% else %}
-                <div class="Donemmynaija_cover_placeholder">DM</div>
+                <div class="Donemmynaija_cover_placeholder">EP</div>
               {% endif %}
-              <span class="Donemmynaija_play_chip">&#9654;</span>
             </div>
-            <div class="Donemmynaija_card_artist">{{ track.Donemmynaija_artist }}</div>
-            <div class="Donemmynaija_card_title">{{ track.Donemmynaija_title }}</div>
-            <div class="Donemmynaija_card_plays" id="Donemmynaija_plays_{{ track.id }}">{{ track.Donemmynaija_plays }} plays</div>
-          </article>
-        {% empty %}
-          <p class="Donemmynaija_empty">No highlighted releases yet.</p>
+            <div class="Donemmynaija_card_title">{{ album.Donemmynaija_title }}</div>
+            <div class="Donemmynaija_card_submeta">{{ album.Donemmynaija_release_type }} &bull; {{ album.Donemmynaija_genre }}</div>
+          </a>
         {% endfor %}
       </div>
-    </div>
-
-    <div class="Donemmynaija_section">
-      <div class="Donemmynaija_section_head"><h2>TOP SONGS</h2></div>
-      <div class="Donemmynaija_grid">
-        {% for track in Donemmynaija_top_songs %}
-          <article
-            class="Donemmynaija_card Donemmynaija_play_trigger"
-            data-track-id="{{ track.id }}"
-            data-title="{{ track.Donemmynaija_title }}"
-            data-artist="{{ track.Donemmynaija_artist }}{% if track.Donemmynaija_featured_display %} feat. {{ track.Donemmynaija_featured_display }}{% endif %}"
-            data-audio="{{ track.Donemmynaija_audio.url }}"
-            data-cover="{% if track.Donemmynaija_effective_cover %}{{ track.Donemmynaija_effective_cover.url }}{% endif %}"
-          >
-            <div class="Donemmynaija_cover_wrap">
-              {% if track.Donemmynaija_effective_cover %}
-                <img src="{{ track.Donemmynaija_effective_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
-              {% else %}
-                <div class="Donemmynaija_cover_placeholder">DM</div>
-              {% endif %}
-              <span class="Donemmynaija_play_chip">&#9654;</span>
-            </div>
-            <div class="Donemmynaija_card_artist">
-              {{ track.Donemmynaija_artist }}
-              {% if track.Donemmynaija_featured_display %}
-                <span class="Donemmynaija_feat_inline">feat. {{ track.Donemmynaija_featured_display }}</span>
-              {% endif %}
-            </div>
-            <div class="Donemmynaija_card_title">{{ track.Donemmynaija_title }}</div>
-            <div class="Donemmynaija_card_plays" id="Donemmynaija_plays_{{ track.id }}">{{ track.Donemmynaija_plays }} plays</div>
-          </article>
-        {% empty %}
-          <p class="Donemmynaija_empty">No songs uploaded yet.</p>
-        {% endfor %}
-      </div>
-    </div>
+    {% else %}
+      <p class="Donemmynaija_auth_sub">No albums or EPs published yet.</p>
+    {% endif %}
   </div>
-
-  <div class="Donemmynaija_pro_panel is-hidden" data-profile-panel="songs">
-    <div class="Donemmynaija_grid">
-      {% for track in Donemmynaija_top_songs %}
-        <article
-          class="Donemmynaija_card Donemmynaija_play_trigger"
-          data-track-id="{{ track.id }}"
-          data-title="{{ track.Donemmynaija_title }}"
-          data-artist="{{ track.Donemmynaija_artist }}"
-          data-audio="{{ track.Donemmynaija_audio.url }}"
-          data-cover="{% if track.Donemmynaija_effective_cover %}{{ track.Donemmynaija_effective_cover.url }}{% endif %}"
-        >
-          <div class="Donemmynaija_cover_wrap">
-            {% if track.Donemmynaija_effective_cover %}
-              <img src="{{ track.Donemmynaija_effective_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
-            {% else %}
-              <div class="Donemmynaija_cover_placeholder">DM</div>
-            {% endif %}
-            <span class="Donemmynaija_play_chip">&#9654;</span>
-          </div>
-          <div class="Donemmynaija_card_artist">{{ track.Donemmynaija_artist }}</div>
-          <div class="Donemmynaija_card_title">{{ track.Donemmynaija_title }}</div>
-          <div class="Donemmynaija_card_plays">{{ track.Donemmynaija_plays }} plays</div>
-        </article>
-      {% empty %}
-        <p class="Donemmynaija_empty">No songs yet.</p>
-      {% endfor %}
-    </div>
-  </div>
-
-  <div class="Donemmynaija_pro_panel is-hidden" data-profile-panel="albums">
-    <div class="Donemmynaija_grid">
-      {% for album in Donemmynaija_albums %}
-        <a href="{% url 'Donemmynaija_album_detail' album.id %}" class="Donemmynaija_card Donemmynaija_card_link">
-          <div class="Donemmynaija_cover_wrap">
-            {% if album.Donemmynaija_cover %}
-              <img src="{{ album.Donemmynaija_cover.url }}" alt="{{ album.Donemmynaija_title }}" />
-            {% else %}
-              <div class="Donemmynaija_cover_placeholder">EP</div>
-            {% endif %}
-          </div>
-          <div class="Donemmynaija_card_artist">{{ album.Donemmynaija_artist }}</div>
-          <div class="Donemmynaija_card_title">{{ album.Donemmynaija_title }}</div>
-          <div class="Donemmynaija_card_plays">{{ album.tracks.count }} tracks</div>
-        </a>
-      {% empty %}
-        <p class="Donemmynaija_empty">No albums or EPs yet.</p>
-      {% endfor %}
-    </div>
-  </div>
-
-  <div class="Donemmynaija_pro_panel is-hidden" data-profile-panel="featured">
-    <div class="Donemmynaija_grid">
-      {% for track in Donemmynaija_featured_tracks %}
-        <article
-          class="Donemmynaija_card Donemmynaija_play_trigger"
-          data-track-id="{{ track.id }}"
-          data-title="{{ track.Donemmynaija_title }}"
-          data-artist="{{ track.Donemmynaija_artist }} feat. {{ track.Donemmynaija_featured_display }}"
-          data-audio="{{ track.Donemmynaija_audio.url }}"
-          data-cover="{% if track.Donemmynaija_effective_cover %}{{ track.Donemmynaija_effective_cover.url }}{% endif %}"
-        >
-          <div class="Donemmynaija_cover_wrap">
-            {% if track.Donemmynaija_effective_cover %}
-              <img src="{{ track.Donemmynaija_effective_cover.url }}" alt="{{ track.Donemmynaija_title }}" />
-            {% else %}
-              <div class="Donemmynaija_cover_placeholder">DM</div>
-            {% endif %}
-            <span class="Donemmynaija_play_chip">&#9654;</span>
-          </div>
-          <div class="Donemmynaija_card_artist">{{ track.Donemmynaija_artist }}</div>
-          <div class="Donemmynaija_card_title">{{ track.Donemmynaija_title }}</div>
-          <div class="Donemmynaija_card_plays">{{ track.Donemmynaija_plays }} plays</div>
-        </article>
-      {% empty %}
-        <p class="Donemmynaija_empty">No featured appearances yet.</p>
-      {% endfor %}
-    </div>
-  </div>
-
-  {% if Donemmynaija_is_owner %}
-    <div class="Donemmynaija_pro_panel is-hidden" data-profile-panel="edit">
-      <div class="Donemmynaija_upload_box">
-        <h2>Edit Profile</h2>
-        <form method="post" enctype="multipart/form-data" class="Donemmynaija_form">
-          {% csrf_token %}
-          <label>
-            Notification Email / Gmail Address
-            <input type="email" name="email" value="{{ Donemmynaija_profile.Donemmynaija_email|default:user.email }}" placeholder="you@gmail.com" />
-          </label>
-          <label>
-            Stage / Artist Name
-            <input type="text" name="stage_name" value="{{ Donemmynaija_profile.Donemmynaija_stage_name }}" placeholder="e.g. Don Emmy" />
-          </label>
-          <label>
-            Bio
-            <textarea name="bio" rows="4" class="Donemmynaija_textarea" placeholder="Tell listeners about your sound...">{{ Donemmynaija_profile.Donemmynaija_bio }}</textarea>
-          </label>
-          <label>
-            Profile Avatar
-            <input type="file" name="avatar" accept="image/*" />
-          </label>
-          <label>
-            Profile Banner (Wide Header)
-            <input type="file" name="banner" accept="image/*" />
-          </label>
-          <button type="submit" class="Donemmynaija_btn_primary Donemmynaija_btn_block">Save Profile</button>
-        </form>
-      </div>
-    </div>
-  {% endif %}
 </section>
-
-<script>
-  (function () {
-    const tabs = document.querySelectorAll("[data-profile-tab]");
-    const panels = document.querySelectorAll("[data-profile-panel]");
-    if (!tabs.length || !panels.length) return;
-    tabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const key = tab.dataset.profileTab;
-        tabs.forEach((t) => t.classList.toggle("is-active", t.dataset.profileTab === key));
-        panels.forEach((p) => p.classList.toggle("is-hidden", p.dataset.profilePanel !== key));
-      });
-    });
-  })();
-</script>
+{% endwith %}
 {% endblock %}

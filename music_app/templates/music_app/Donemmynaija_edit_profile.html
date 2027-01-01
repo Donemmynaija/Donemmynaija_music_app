@@ -1,0 +1,63 @@
+{% extends "music_app/Donemmynaija_base.html" %}
+
+{% block title %}Edit Profile — Donemmynaija Music{% endblock %}
+
+{% block content %}
+{% with p=Donemmynaija_profile_view_obj %}
+<section class="Donemmynaija_upload_stage">
+  <div class="Donemmynaija_upload_header">
+    <div class="Donemmynaija_eyebrow">ACCOUNT CUSTOMIZATION</div>
+    <h1>Edit Profile</h1>
+    <p>Update your avatar, banner, bio, and stage details for <strong>@{{ p.Donemmynaija_username }}</strong>.</p>
+  </div>
+
+  <div class="Donemmynaija_upload_box">
+    <form method="post" enctype="multipart/form-data" class="Donemmynaija_form">
+      {% csrf_token %}
+
+      <label>Display Name
+        <input type="text" name="display_name" value="{{ p.Donemmynaija_display_name }}" placeholder="Your display name" />
+      </label>
+
+      <label>Primary Genre
+        <select name="primary_genre">
+          {% for g in Donemmynaija_genres %}
+            <option value="{{ g.Donemmynaija_name }}" {% if p.Donemmynaija_primary_genre == g.Donemmynaija_name %}selected{% endif %}>
+              {{ g.Donemmynaija_name }}
+            </option>
+          {% empty %}
+            <option value="{{ p.Donemmynaija_primary_genre|default:'Afrobeats' }}" selected>{{ p.Donemmynaija_primary_genre|default:"Afrobeats" }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label>Country
+        <input type="text" name="country" value="{{ p.Donemmynaija_country }}" placeholder="Nigeria" />
+      </label>
+
+      <label>City
+        <input type="text" name="city" value="{{ p.Donemmynaija_city }}" placeholder="Lagos" />
+      </label>
+
+      <label>Profile Picture (appears across the top bar immediately)
+        <input type="file" name="avatar" accept="image/*" />
+      </label>
+
+      <label>Banner Image
+        <input type="file" name="banner" accept="image/*" />
+      </label>
+
+      <label>Bio
+        <textarea name="bio" rows="4" class="Donemmynaija_textarea" placeholder="Tell listeners about your sound...">{{ p.Donemmynaija_bio }}</textarea>
+      </label>
+
+      <div class="Donemmynaija_pro_actions">
+        <button type="submit" class="Donemmynaija_btn_primary">Save Profile Settings</button>
+        <a href="{% url 'Donemmynaija_profile' %}" class="Donemmynaija_ghost_btn">Back to Profile</a>
+        <a href="{% url 'Donemmynaija_artist_dashboard' %}" class="Donemmynaija_ghost_btn">Artist Dashboard</a>
+      </div>
+    </form>
+  </div>
+</section>
+{% endwith %}
+{% endblock %}

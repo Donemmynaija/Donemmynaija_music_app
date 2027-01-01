@@ -1,312 +1,661 @@
 import re
+from datetime import timedelta
+from urllib.parse import urlparse
+
 from django.conf import settings
-from django.contrib.auth import get_user_model
-from django.db import models
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
+from django.db import models, transaction
+from django.db.models import F, Sum
 from django.db.models.signals import post_save
 from django.dispatch import receiver
-from .emails import (
-    Donemmynaija_send_featured_tag_email,
-    Donemmynaija_send_milestone_email,
+from django.utils import timezone
+from django.utils.text import slugify
+
+LOWERCASE_USERNAME_REGEX = r"^[a-z]+$"
+LOWERCASE_USERNAME_VALIDATOR = RegexValidator(
+    regex=LOWERCASE_USERNAME_REGEX,
+    message="Username must contain lowercase letters only (a-z), no numbers, spaces, or symbols.",
 )
 
+RESERVED_HANDLES = {
+    "admin",
+    "administrator",
+    "support",
+    "help",
+    "api",
+    "discover",
+    "charts",
+    "upload",
+    "profile",
+    "dashboard",
+    "service",
+    "signin",
+    "signup",
+    "signout",
+    "login",
+    "logout",
+    "monetization",
+    "verify",
+    "verification",
+    "donemmynaija",
+    "donemmynaijamusic",
+    "static",
+    "media",
+}
 
-def Donemmynaija_parse_featured_names(raw_text):
-    if not raw_text:
-        return []
-    cleaned = re.sub(r"\s*&\s*|\s+and\s+", ",", raw_text, flags=re.IGNORECASE)
-    parts = [p.strip().lstrip("@") for p in cleaned.split(",")]
-    seen = []
-    for p in parts:
-        if p and p.lower() not in {x.lower() for x in seen}:
-            seen.append(p)
-    return seen
+
+def normalize_lowercase_handle(value: str) -> str:
+    return (value or "").strip().lstrip("@").lower()
 
 
-def Donemmynaija_format_featured(names):
-    if not names:
+def validate_lowercase_handle(value: str) -> str:
+    cleaned = normalize_lowercase_handle(value)
+    if not re.match(LOWERCASE_USERNAME_REGEX, cleaned):
+        raise ValidationError(
+            "Username/handle must contain lowercase letters only (a-z)."
+        )
+    if cleaned in RESERVED_HANDLES:
+        raise ValidationError(f"The handle '{cleaned}' is reserved.")
+    return cleaned
+
+
+def extract_social_handle(url_or_handle: str) -> str:
+    raw = (url_or_handle or "").strip()
+    if not raw:
         return ""
-    if len(names) == 1:
-        return names[0]
-    return f"{', '.join(names[:-1])} & {names[-1]}"
+    if "://" not in raw and "/" not in raw:
+        return normalize_lowercase_handle(raw)
+    if not raw.startswith(("http://", "https://")):
+        raw = "https://" + raw
+    parsed = urlparse(raw)
+    segments = [
+        p.strip().lstrip("@").lower()
+        for p in parsed.path.split("/")
+        if p.strip()
+    ]
+    if not segments:
+        return ""
+    if segments[0] in {"pg", "people", "pages"} and len(segments) >= 2:
+        return segments[1]
+    if segments[0] == "profile.php":
+        return ""
+    return segments[0]
 
 
-def Donemmynaija_resolve_featured_users_and_text(raw_text):
-    names = Donemmynaija_parse_featured_names(raw_text)
-    if not names:
-        return [], [], ""
+class Donemmynaija_ReservedHandle(models.Model):
+    """Permanently locks every registered lowercase username/stage name so nobody else can reuse it."""
 
-    User = get_user_model()
-    matched_ids = []
-    matched_users = []
-    formatted = []
+    Donemmynaija_handle = models.CharField(
+        max_length=60,
+        unique=True,
+        validators=[LOWERCASE_USERNAME_VALIDATOR],
+    )
+    Donemmynaija_owner_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="Donemmynaija_reserved_handles",
+    )
+    Donemmynaija_reason = models.CharField(max_length=120, default="account_username")
+    Donemmynaija_is_active = models.BooleanField(default=True)
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
 
-    for name in names:
-        low = name.lower()
-        user = User.objects.filter(username__iexact=low).first()
-        if not user:
-            for candidate in User.objects.select_related("Donemmynaija_profile").only(
-                "id",
-                "username",
-                "email",
-                "first_name",
-                "last_name",
-                "Donemmynaija_profile__Donemmynaija_stage_name",
-                "Donemmynaija_profile__Donemmynaija_email",
-            ):
-                profile = getattr(candidate, "Donemmynaija_profile", None)
-                stage = (
-                    profile.Donemmynaija_stage_name.strip().lower()
-                    if profile and profile.Donemmynaija_stage_name
-                    else ""
-                )
-                full_name = f"{candidate.first_name} {candidate.last_name}".strip().lower()
-                if low in {
-                    candidate.username.lower(),
-                    candidate.first_name.lower(),
-                    candidate.last_name.lower(),
-                    full_name,
-                    stage,
-                } and low:
-                    user = candidate
-                    break
+    class Meta:
+        ordering = ["Donemmynaija_handle"]
 
-        if user:
-            if user.pk not in matched_ids:
-                matched_ids.append(user.pk)
-                matched_users.append(user)
-            profile = getattr(user, "Donemmynaija_profile", None)
-            display = (
-                profile.Donemmynaija_stage_name.strip()
-                if profile and profile.Donemmynaija_stage_name.strip()
-                else (f"{user.first_name} {user.last_name}".strip() or user.username)
-            )
-            formatted.append(display)
-        else:
-            formatted.append(name)
+    def save(self, *args, **kwargs):
+        self.Donemmynaija_handle = validate_lowercase_handle(self.Donemmynaija_handle)
+        super().save(*args, **kwargs)
 
-    return matched_ids, matched_users, Donemmynaija_format_featured(formatted)
+    def __str__(self):
+        return f"@{self.Donemmynaija_handle}"
 
 
 class Donemmynaija_Profile(models.Model):
+    """Artist/listener profile with light mark, full blue monetization mark, and 3-strike cooldown."""
+
+    MONETIZATION_MIN_SONGS = 2
+    MONETIZATION_MIN_FOLLOWERS = 5000
+    MONETIZATION_MIN_PLAYS = 200000
+    MAX_VERIFICATION_ATTEMPTS = 3
+    COOLDOWN_DAYS = 90  # 3 months
+
+    class VerificationTier(models.TextChoices):
+        LIGHT = "light", "Light Verification Mark"
+        FULL_BLUE = "full_blue", "Full Blue Monetization Mark"
+
+    class MonetizationStatus(models.TextChoices):
+        NOT_APPLIED = "not_applied", "Not Applied"
+        PENDING = "pending", "Pending Review"
+        APPROVED = "approved", "Approved & Monetized"
+        REJECTED = "rejected", "Rejected"
+        BLOCKED = "blocked", "Blocked (3-Month Cooldown)"
+
     Donemmynaija_user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="Donemmynaija_profile",
     )
-    Donemmynaija_email = models.EmailField(blank=True, default="")
-    Donemmynaija_stage_name = models.CharField(max_length=120, blank=True, default="")
-    Donemmynaija_bio = models.TextField(blank=True, default="")
-    Donemmynaija_avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)
-    Donemmynaija_banner = models.ImageField(upload_to="banners/", blank=True, null=True)
-    Donemmynaija_followers = models.ManyToManyField(
-        settings.AUTH_USER_MODEL,
+    Donemmynaija_username = models.CharField(
+        max_length=60,
+        unique=True,
+        validators=[LOWERCASE_USERNAME_VALIDATOR],
+    )
+    Donemmynaija_stage_name = models.CharField(
+        max_length=60,
         blank=True,
-        related_name="Donemmynaija_following",
+        validators=[LOWERCASE_USERNAME_VALIDATOR],
+    )
+    Donemmynaija_display_name = models.CharField(max_length=120, blank=True)
+    Donemmynaija_email = models.EmailField(blank=True)
+    Donemmynaija_bio = models.TextField(blank=True)
+    Donemmynaija_country = models.CharField(max_length=80, default="Nigeria")
+    Donemmynaija_city = models.CharField(max_length=80, default="Lagos")
+    Donemmynaija_primary_genre = models.CharField(max_length=60, default="Afrobeats")
+    Donemmynaija_avatar = models.ImageField(
+        upload_to="donemmynaija_avatars/",
+        blank=True,
+        null=True,
+    )
+    Donemmynaija_banner = models.ImageField(
+        upload_to="donemmynaija_banners/",
+        blank=True,
+        null=True,
     )
 
-    @property
-    def Donemmynaija_display_name(self):
-        return self.Donemmynaija_stage_name.strip() or self.Donemmynaija_user.username
+    # Social URLs required to match username for monetization verification
+    Donemmynaija_instagram_url = models.URLField(blank=True)
+    Donemmynaija_facebook_url = models.URLField(blank=True)
+    Donemmynaija_tiktok_url = models.URLField(blank=True)
+    Donemmynaija_x_url = models.URLField(blank=True)
+
+    # Extracted handles for quick auditing
+    Donemmynaija_instagram_handle = models.CharField(max_length=60, blank=True)
+    Donemmynaija_facebook_handle = models.CharField(max_length=60, blank=True)
+    Donemmynaija_tiktok_handle = models.CharField(max_length=60, blank=True)
+    Donemmynaija_x_handle = models.CharField(max_length=60, blank=True)
+
+    # Metrics & payout info
+    Donemmynaija_followers_count = models.PositiveIntegerField(default=0)
+    Donemmynaija_following_count = models.PositiveIntegerField(default=0)
+    Donemmynaija_total_plays = models.PositiveIntegerField(default=0)
+    Donemmynaija_estimated_revenue_usd = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+    Donemmynaija_payoneer_email = models.EmailField(blank=True)
+
+    # Verification & monetization flags
+    Donemmynaija_has_light_mark = models.BooleanField(default=True)
+    Donemmynaija_is_blue_verified = models.BooleanField(default=False)
+    Donemmynaija_monetization_enabled = models.BooleanField(default=False)
+    Donemmynaija_monetization_status = models.CharField(
+        max_length=20,
+        choices=MonetizationStatus.choices,
+        default=MonetizationStatus.NOT_APPLIED,
+    )
+    Donemmynaija_verified_at = models.DateTimeField(blank=True, null=True)
+
+    # 3-attempt strike & 90-day cooldown tracking
+    Donemmynaija_failed_attempts = models.PositiveSmallIntegerField(default=0)
+    Donemmynaija_blocked_until = models.DateTimeField(blank=True, null=True)
+    Donemmynaija_last_review_note = models.CharField(max_length=255, blank=True)
+
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
+    Donemmynaija_updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-Donemmynaija_total_plays", "Donemmynaija_username"]
+
+    def clean(self):
+        self.Donemmynaija_username = validate_lowercase_handle(self.Donemmynaija_username)
+        if self.Donemmynaija_stage_name:
+            self.Donemmynaija_stage_name = validate_lowercase_handle(self.Donemmynaija_stage_name)
+        else:
+            self.Donemmynaija_stage_name = self.Donemmynaija_username
+
+    def save(self, *args, **kwargs):
+        self.Donemmynaija_username = normalize_lowercase_handle(self.Donemmynaija_username)
+        self.Donemmynaija_stage_name = (
+            normalize_lowercase_handle(self.Donemmynaija_stage_name)
+            or self.Donemmynaija_username
+        )
+        if not self.Donemmynaija_display_name:
+            self.Donemmynaija_display_name = self.Donemmynaija_username
+        self.Donemmynaija_instagram_handle = extract_social_handle(self.Donemmynaija_instagram_url)
+        self.Donemmynaija_facebook_handle = extract_social_handle(self.Donemmynaija_facebook_url)
+        self.Donemmynaija_tiktok_handle = extract_social_handle(self.Donemmynaija_tiktok_url)
+        self.Donemmynaija_x_handle = extract_social_handle(self.Donemmynaija_x_url)
+        self.Donemmynaija_has_light_mark = True
+        super().save(*args, **kwargs)
+        Donemmynaija_ReservedHandle.objects.get_or_create(
+            Donemmynaija_handle=self.Donemmynaija_username,
+            defaults={
+                "Donemmynaija_owner_user": self.Donemmynaija_user,
+                "Donemmynaija_reason": "profile_username",
+            },
+        )
 
     @property
     def Donemmynaija_initials(self):
-        name = self.Donemmynaija_display_name
-        return name[:2].upper() if name else "DM"
+        source = self.Donemmynaija_display_name or self.Donemmynaija_username or "DM"
+        parts = [p for p in source.split() if p]
+        if len(parts) >= 2:
+            return (parts[0][0] + parts[1][0]).upper()
+        return source[:2].upper()
 
-    def __str__(self):
-        return f"Profile: {self.Donemmynaija_display_name}"
+    @property
+    def Donemmynaija_songs_count(self):
+        return self.Donemmynaija_tracks.filter(Donemmynaija_is_album_track=False).count()
 
-
-@receiver(post_save, sender=settings.AUTH_USER_MODEL)
-def Donemmynaija_create_user_profile(sender, instance, created, **kwargs):
-    if created:
-        Donemmynaija_Profile.objects.get_or_create(
-            Donemmynaija_user=instance,
-            defaults={"Donemmynaija_email": instance.email or ""},
+    @property
+    def Donemmynaija_is_blocked(self):
+        return bool(
+            self.Donemmynaija_blocked_until
+            and timezone.now() < self.Donemmynaija_blocked_until
         )
 
+    @property
+    def Donemmynaija_remaining_attempts(self):
+        return max(0, self.MAX_VERIFICATION_ATTEMPTS - self.Donemmynaija_failed_attempts)
+
+    @property
+    def Donemmynaija_verification_tier(self):
+        if self.Donemmynaija_is_blue_verified and self.Donemmynaija_monetization_enabled:
+            return self.VerificationTier.FULL_BLUE
+        return self.VerificationTier.LIGHT
+
+    def social_handles_match(self) -> tuple[bool, list[str]]:
+        expected = self.Donemmynaija_username
+        checks = {
+            "Instagram": self.Donemmynaija_instagram_handle,
+            "Facebook": self.Donemmynaija_facebook_handle,
+            "TikTok": self.Donemmynaija_tiktok_handle,
+            "X": self.Donemmynaija_x_handle,
+        }
+        mismatches = [
+            f"{label} ('{handle or 'missing'}')"
+            for label, handle in checks.items()
+            if handle != expected
+        ]
+        return (len(mismatches) == 0, mismatches)
+
+    def monetization_eligibility_report(self) -> dict:
+        handles_ok, mismatches = self.social_handles_match()
+        songs_count = self.Donemmynaija_songs_count
+        followers_count = self.Donemmynaija_followers_count
+        plays_count = self.Donemmynaija_total_plays
+
+        songs_ok = songs_count >= self.MONETIZATION_MIN_SONGS
+        followers_ok = followers_count >= self.MONETIZATION_MIN_FOLLOWERS
+        plays_ok = plays_count >= self.MONETIZATION_MIN_PLAYS
+
+        return {
+            "handles_ok": handles_ok,
+            "mismatches": mismatches,
+            "songs_ok": songs_ok,
+            "songs_count": songs_count,
+            "songs_required": self.MONETIZATION_MIN_SONGS,
+            "followers_ok": followers_ok,
+            "followers_count": followers_count,
+            "followers_required": self.MONETIZATION_MIN_FOLLOWERS,
+            "plays_ok": plays_ok,
+            "plays_count": plays_count,
+            "plays_required": self.MONETIZATION_MIN_PLAYS,
+            "is_blocked": self.Donemmynaija_is_blocked,
+            "blocked_until": self.Donemmynaija_blocked_until,
+            "failed_attempts": self.Donemmynaija_failed_attempts,
+            "remaining_attempts": self.Donemmynaija_remaining_attempts,
+            "eligible": handles_ok and songs_ok and followers_ok and plays_ok,
+        }
+
+    def evaluate_monetization_verification(
+        self,
+        instagram_url: str,
+        facebook_url: str,
+        tiktok_url: str,
+        x_url: str,
+    ) -> tuple[bool, str]:
+        if self.Donemmynaija_is_blocked:
+            msg = (
+                f"Reapplication blocked until {self.Donemmynaija_blocked_until:%Y-%m-%d} "
+                "after 3 failed verification attempts."
+            )
+            self.Donemmynaija_monetization_status = self.MonetizationStatus.BLOCKED
+            self.Donemmynaija_last_review_note = msg
+            self.save(update_fields=["Donemmynaija_monetization_status", "Donemmynaija_last_review_note"])
+            return False, msg
+
+        self.Donemmynaija_instagram_url = (instagram_url or "").strip()
+        self.Donemmynaija_facebook_url = (facebook_url or "").strip()
+        self.Donemmynaija_tiktok_url = (tiktok_url or "").strip()
+        self.Donemmynaija_x_url = (x_url or "").strip()
+        self.save()
+
+        report = self.monetization_eligibility_report()
+        application = Donemmynaija_MonetizationApplication.objects.create(
+            Donemmynaija_artist=self,
+            Donemmynaija_instagram_url=self.Donemmynaija_instagram_url,
+            Donemmynaija_facebook_url=self.Donemmynaija_facebook_url,
+            Donemmynaija_tiktok_url=self.Donemmynaija_tiktok_url,
+            Donemmynaija_x_url=self.Donemmynaija_x_url,
+            Donemmynaija_songs_snapshot=report["songs_count"],
+            Donemmynaija_followers_snapshot=report["followers_count"],
+            Donemmynaija_plays_snapshot=report["plays_count"],
+        )
+
+        if report["eligible"]:
+            now = timezone.now()
+            self.Donemmynaija_is_blue_verified = True
+            self.Donemmynaija_monetization_enabled = True
+            self.Donemmynaija_monetization_status = self.MonetizationStatus.APPROVED
+            self.Donemmynaija_verified_at = now
+            self.Donemmynaija_failed_attempts = 0
+            self.Donemmynaija_blocked_until = None
+            self.Donemmynaija_last_review_note = "Verified matching handles and met stream thresholds."
+            self.save()
+
+            application.Donemmynaija_status = Donemmynaija_MonetizationApplication.Status.APPROVED
+            application.Donemmynaija_reviewed_at = now
+            application.Donemmynaija_reason = self.Donemmynaija_last_review_note
+            application.save()
+            return True, "Approved! Full blue verification mark and monetization are active."
+
+        reasons = []
+        if not report["handles_ok"]:
+            reasons.append(
+                f"Social links must match @{self.Donemmynaija_username} "
+                f"({', '.join(report['mismatches'])})"
+            )
+        if not report["songs_ok"]:
+            reasons.append(
+                f"Songs: {report['songs_count']}/{report['songs_required']}"
+            )
+        if not report["followers_ok"]:
+            reasons.append(
+                f"Followers: {report['followers_count']}/{report['followers_required']}"
+            )
+        if not report["plays_ok"]:
+            reasons.append(
+                f"Plays: {report['plays_count']}/{report['plays_required']}"
+            )
+
+        reason_text = "; ".join(reasons)
+        self.Donemmynaija_failed_attempts += 1
+        self.Donemmynaija_is_blue_verified = False
+        self.Donemmynaija_monetization_enabled = False
+
+        if self.Donemmynaija_failed_attempts >= self.MAX_VERIFICATION_ATTEMPTS:
+            self.Donemmynaija_blocked_until = timezone.now() + timedelta(days=self.COOLDOWN_DAYS)
+            self.Donemmynaija_monetization_status = self.MonetizationStatus.BLOCKED
+            self.Donemmynaija_last_review_note = (
+                f"3 failed attempts. Blocked until {self.Donemmynaija_blocked_until:%Y-%m-%d}. "
+                f"Last issue: {reason_text}"
+            )
+            app_status = Donemmynaija_MonetizationApplication.Status.BLOCKED
+        else:
+            self.Donemmynaija_monetization_status = self.MonetizationStatus.REJECTED
+            self.Donemmynaija_last_review_note = reason_text
+            app_status = Donemmynaija_MonetizationApplication.Status.REJECTED
+
+        self.save()
+        application.Donemmynaija_status = app_status
+        application.Donemmynaija_reviewed_at = timezone.now()
+        application.Donemmynaija_reason = self.Donemmynaija_last_review_note
+        application.save()
+        return False, self.Donemmynaija_last_review_note
+
+    def __str__(self):
+        return f"@{self.Donemmynaija_username}"
+
+
+class Donemmynaija_Follow(models.Model):
+    Donemmynaija_follower = models.ForeignKey(
+        Donemmynaija_Profile,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_following_links",
+    )
+    Donemmynaija_artist = models.ForeignKey(
+        Donemmynaija_Profile,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_follower_links",
+    )
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("Donemmynaija_follower", "Donemmynaija_artist")
+
+    def __str__(self):
+        return f"@{self.Donemmynaija_follower.Donemmynaija_username} -> @{self.Donemmynaija_artist.Donemmynaija_username}"
 
 class Donemmynaija_Genre(models.Model):
-    Donemmynaija_name = models.CharField(max_length=80, unique=True)
-    Donemmynaija_slug = models.SlugField(max_length=90, unique=True)
+    Donemmynaija_name = models.CharField(max_length=60, unique=True)
+    Donemmynaija_slug = models.SlugField(max_length=70, unique=True, blank=True)
 
     class Meta:
         ordering = ["Donemmynaija_name"]
 
+    def save(self, *args, **kwargs):
+        if not self.Donemmynaija_slug:
+            self.Donemmynaija_slug = slugify(self.Donemmynaija_name)
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.Donemmynaija_name
 
-
 class Donemmynaija_Album(models.Model):
-    Donemmynaija_uploader = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+    Donemmynaija_artist = models.ForeignKey(
+        Donemmynaija_Profile,
+        on_delete=models.CASCADE,
         related_name="Donemmynaija_albums",
     )
-    Donemmynaija_title = models.CharField(max_length=160)
-    Donemmynaija_artist = models.CharField(max_length=120)
-    Donemmynaija_genre = models.ForeignKey(
-        Donemmynaija_Genre,
-        on_delete=models.SET_NULL,
-        null=True,
+    Donemmynaija_title = models.CharField(max_length=180)
+    Donemmynaija_slug = models.SlugField(max_length=200, blank=True)
+    Donemmynaija_genre = models.CharField(max_length=60, default="Afrobeats")
+    Donemmynaija_release_type = models.CharField(max_length=20, default="EP")
+    Donemmynaija_cover_file = models.ImageField(
+        upload_to="donemmynaija_album_covers/",
         blank=True,
-        related_name="albums",
+        null=True,
     )
-    Donemmynaija_cover = models.ImageField(upload_to="covers/", blank=True, null=True)
-    Donemmynaija_featured_summary = models.CharField(max_length=400, blank=True, default="")
-    Donemmynaija_last_notified_milestone = models.PositiveBigIntegerField(default=0)
+    Donemmynaija_description = models.TextField(blank=True)
     Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-Donemmynaija_created_at"]
 
-    def Donemmynaija_refresh_featured_summary(self):
-        names = []
-        for track in self.tracks.order_by("Donemmynaija_track_number", "id"):
-            for n in Donemmynaija_parse_featured_names(track.Donemmynaija_featured_raw):
-                if n.lower() not in {x.lower() for x in names}:
-                    names.append(n)
-        summary = Donemmynaija_format_featured(names)
-        if summary != self.Donemmynaija_featured_summary:
-            Donemmynaija_Album.objects.filter(pk=self.pk).update(
-                Donemmynaija_featured_summary=summary
-            )
-            self.Donemmynaija_featured_summary = summary
-        return summary
-
-    def Donemmynaija_check_album_milestone(self):
-        total_plays = sum(t.Donemmynaija_plays for t in self.tracks.all())
-        milestone = (total_plays // 500) * 500
-        if milestone >= 500 and milestone > self.Donemmynaija_last_notified_milestone:
-            Donemmynaija_Album.objects.filter(pk=self.pk).update(
-                Donemmynaija_last_notified_milestone=milestone
-            )
-            self.Donemmynaija_last_notified_milestone = milestone
-            if self.Donemmynaija_uploader:
-                Donemmynaija_send_milestone_email(
-                    self.Donemmynaija_uploader,
-                    f"{self.Donemmynaija_title} (EP/Album)",
-                    total_plays,
-                    milestone,
-                )
+    def save(self, *args, **kwargs):
+        if not self.Donemmynaija_slug:
+            base = slugify(self.Donemmynaija_title) or "release"
+            self.Donemmynaija_slug = f"{base}-{self.Donemmynaija_artist_id}"
+        super().save(*args, **kwargs)
 
     def __str__(self):
-        feat = f" feat. {self.Donemmynaija_featured_summary}" if self.Donemmynaija_featured_summary else ""
-        return f"{self.Donemmynaija_title} — {self.Donemmynaija_artist}{feat}"
+        return f"{self.Donemmynaija_title} (@{self.Donemmynaija_artist.Donemmynaija_username})"
 
 
 class Donemmynaija_Track(models.Model):
-    UPLOAD_TYPES = [
-        ("song", "Song"),
-        ("album", "Album / EP Track"),
-        ("non_musical", "Non-Musical"),
-    ]
+    class UploadKind(models.TextChoices):
+        SONG = "song", "Song"
+        ALBUM_TRACK = "album_track", "Album / EP Track"
+        NON_MUSICAL = "non_musical", "Non-Musical"
 
-    Donemmynaija_uploader = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+    Donemmynaija_artist = models.ForeignKey(
+        Donemmynaija_Profile,
+        on_delete=models.CASCADE,
         related_name="Donemmynaija_tracks",
-    )
-    Donemmynaija_upload_type = models.CharField(
-        max_length=20,
-        choices=UPLOAD_TYPES,
-        default="song",
-    )
-    Donemmynaija_title = models.CharField(max_length=160)
-    Donemmynaija_artist = models.CharField(max_length=120)
-    Donemmynaija_produced_by = models.CharField(max_length=180, blank=True, default="")
-    Donemmynaija_track_number = models.PositiveIntegerField(default=1)
-    Donemmynaija_featured_raw = models.CharField(max_length=300, blank=True, default="")
-    Donemmynaija_featured_users = models.ManyToManyField(
-        settings.AUTH_USER_MODEL,
-        blank=True,
-        related_name="Donemmynaija_featured_tracks",
-    )
-    Donemmynaija_verified = models.BooleanField(default=False)
-    Donemmynaija_genre = models.ForeignKey(
-        Donemmynaija_Genre,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="tracks",
     )
     Donemmynaija_album = models.ForeignKey(
         Donemmynaija_Album,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="tracks",
+        related_name="Donemmynaija_tracks",
     )
-    Donemmynaija_cover = models.ImageField(upload_to="covers/", blank=True, null=True)
-    Donemmynaija_audio = models.FileField(upload_to="audio/")
-    Donemmynaija_plays = models.PositiveBigIntegerField(default=0)
-    Donemmynaija_last_notified_milestone = models.PositiveBigIntegerField(default=0)
-    Donemmynaija_is_trending = models.BooleanField(default=True)
+    Donemmynaija_title = models.CharField(max_length=180)
+    Donemmynaija_slug = models.SlugField(max_length=210, blank=True)
+    Donemmynaija_kind = models.CharField(
+        max_length=20,
+        choices=UploadKind.choices,
+        default=UploadKind.SONG,
+    )
+    Donemmynaija_genre = models.CharField(max_length=60, default="Afrobeats")
+    Donemmynaija_featured = models.CharField(max_length=240, blank=True)
+    Donemmynaija_producer = models.CharField(max_length=140, blank=True)
+    Donemmynaija_audio_file = models.FileField(
+        upload_to="donemmynaija_audio/",
+        blank=True,
+        null=True,
+    )
+    Donemmynaija_cover_file = models.ImageField(
+        upload_to="donemmynaija_covers/",
+        blank=True,
+        null=True,
+    )
+    Donemmynaija_plays = models.PositiveIntegerField(default=0)
+    Donemmynaija_likes_count = models.PositiveIntegerField(default=0)
+    Donemmynaija_is_album_track = models.BooleanField(default=False)
+    Donemmynaija_is_published = models.BooleanField(default=True)
     Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-Donemmynaija_plays", "-Donemmynaija_created_at"]
 
-    @property
-    def Donemmynaija_effective_cover(self):
-        if self.Donemmynaija_cover:
-            return self.Donemmynaija_cover
-        if self.Donemmynaija_album and self.Donemmynaija_album.Donemmynaija_cover:
-            return self.Donemmynaija_album.Donemmynaija_cover
-        return None
+    def save(self, *args, **kwargs):
+        if not self.Donemmynaija_slug:
+            base = slugify(self.Donemmynaija_title) or "track"
+            self.Donemmynaija_slug = f"{base}-{self.Donemmynaija_artist_id}"
+        super().save(*args, **kwargs)
 
-    def Donemmynaija_sync_featured_tags(self, notify_users=True):
-        existing_ids = set(self.Donemmynaija_featured_users.values_list("pk", flat=True))
-        matched_ids, matched_users, formatted_text = Donemmynaija_resolve_featured_users_and_text(
-            self.Donemmynaija_featured_raw
-        )
-        self.Donemmynaija_featured_users.set(matched_ids)
-        if formatted_text != self.Donemmynaija_featured_raw:
+    def record_play(self):
+        with transaction.atomic():
             Donemmynaija_Track.objects.filter(pk=self.pk).update(
-                Donemmynaija_featured_raw=formatted_text
+                Donemmynaija_plays=F("Donemmynaija_plays") + 1
             )
-            self.Donemmynaija_featured_raw = formatted_text
-
-        if notify_users:
-            for u in matched_users:
-                if u.pk not in existing_ids and u.pk != self.Donemmynaija_uploader_id:
-                    Donemmynaija_send_featured_tag_email(u, self)
-
-        if self.Donemmynaija_album:
-            self.Donemmynaija_album.Donemmynaija_refresh_featured_summary()
-        return formatted_text
-
-    def Donemmynaija_check_milestone(self):
-        milestone = (self.Donemmynaija_plays // 500) * 500
-        if milestone >= 500 and milestone > self.Donemmynaija_last_notified_milestone:
-            Donemmynaija_Track.objects.filter(pk=self.pk).update(
-                Donemmynaija_last_notified_milestone=milestone
+            Donemmynaija_Profile.objects.filter(pk=self.Donemmynaija_artist_id).update(
+                Donemmynaija_total_plays=F("Donemmynaija_total_plays") + 1
             )
-            self.Donemmynaija_last_notified_milestone = milestone
-            if self.Donemmynaija_uploader:
-                Donemmynaija_send_milestone_email(
-                    self.Donemmynaija_uploader,
-                    self.Donemmynaija_title,
-                    self.Donemmynaija_plays,
-                    milestone,
-                )
-        if self.Donemmynaija_album:
-            self.Donemmynaija_album.Donemmynaija_check_album_milestone()
-
-    @property
-    def Donemmynaija_featured_display(self):
-        if self.Donemmynaija_featured_raw:
-            return self.Donemmynaija_featured_raw
-        users = list(self.Donemmynaija_featured_users.all())
-        if not users:
-            return ""
-        names = [f"{u.first_name} {u.last_name}".strip() or u.username for u in users]
-        return Donemmynaija_format_featured(names)
+            self.refresh_from_db(fields=["Donemmynaija_plays"])
+            total = (
+                Donemmynaija_Track.objects.filter(Donemmynaija_artist_id=self.Donemmynaija_artist_id)
+                .aggregate(total=Sum("Donemmynaija_plays"))
+                .get("total")
+                or 0
+            )
+            # Estimated illustrative royalty rate ($0.003/play) for monetized artists
+            artist = self.Donemmynaija_artist
+            if artist.Donemmynaija_monetization_enabled:
+                artist.Donemmynaija_estimated_revenue_usd = round(total * 0.003, 2)
+                artist.save(update_fields=["Donemmynaija_estimated_revenue_usd"])
 
     def __str__(self):
-        feat = f" feat. {self.Donemmynaija_featured_display}" if self.Donemmynaija_featured_display else ""
-        return f"{self.Donemmynaija_title} by {self.Donemmynaija_artist}{feat}"
+        return f"{self.Donemmynaija_title} - @{self.Donemmynaija_artist.Donemmynaija_username}"
+
+
+class Donemmynaija_TrackLike(models.Model):
+    Donemmynaija_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_track_likes",
+    )
+    Donemmynaija_track = models.ForeignKey(
+        Donemmynaija_Track,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_likes",
+    )
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("Donemmynaija_user", "Donemmynaija_track")
+
+
+class Donemmynaija_TrackComment(models.Model):
+    Donemmynaija_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_comments",
+    )
+    Donemmynaija_track = models.ForeignKey(
+        Donemmynaija_Track,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_comments",
+    )
+    Donemmynaija_body = models.TextField(max_length=600)
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-Donemmynaija_created_at"]
+
+
+class Donemmynaija_Playlist(models.Model):
+    Donemmynaija_owner = models.ForeignKey(
+        Donemmynaija_Profile,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_playlists",
+    )
+    Donemmynaija_title = models.CharField(max_length=160)
+    Donemmynaija_tracks = models.ManyToManyField(
+        Donemmynaija_Track,
+        blank=True,
+        related_name="Donemmynaija_playlists",
+    )
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.Donemmynaija_title
+
+
+class Donemmynaija_MonetizationApplication(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        BLOCKED = "blocked", "Blocked"
+
+    Donemmynaija_artist = models.ForeignKey(
+        Donemmynaija_Profile,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_monetization_applications",
+    )
+    Donemmynaija_instagram_url = models.URLField()
+    Donemmynaija_facebook_url = models.URLField()
+    Donemmynaija_tiktok_url = models.URLField()
+    Donemmynaija_x_url = models.URLField()
+    Donemmynaija_songs_snapshot = models.PositiveIntegerField(default=0)
+    Donemmynaija_followers_snapshot = models.PositiveIntegerField(default=0)
+    Donemmynaija_plays_snapshot = models.PositiveIntegerField(default=0)
+    Donemmynaija_status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    Donemmynaija_reason = models.CharField(max_length=255, blank=True)
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True)
+    Donemmynaija_reviewed_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        ordering = ["-Donemmynaija_created_at"]
+
+    def __str__(self):
+        return f"@{self.Donemmynaija_artist.Donemmynaija_username} ({self.Donemmynaija_status})"
+
+
+@receiver(post_save, sender=settings.AUTH_USER_MODEL)
+def Donemmynaija_ensure_user_profile(sender, instance, created, **kwargs):
+    if not created:
+        return
+    raw_handle = normalize_lowercase_handle(instance.username)
+    if re.match(LOWERCASE_USERNAME_REGEX, raw_handle):
+        Donemmynaija_Profile.objects.get_or_create(
+            Donemmynaija_user=instance,
+            defaults={
+                "Donemmynaija_username": raw_handle,
+                "Donemmynaija_stage_name": raw_handle,
+                "Donemmynaija_display_name": raw_handle,
+                "Donemmynaija_email": instance.email or "",
+                "Donemmynaija_has_light_mark": True,
+            },
+        )

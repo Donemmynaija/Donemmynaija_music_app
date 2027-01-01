@@ -1,0 +1,179 @@
+{% extends "music_app/Donemmynaija_base.html" %}
+
+{% block title %}Artist Dashboard — Donemmynaija Music{% endblock %}
+
+{% block content %}
+{% with p=Donemmynaija_profile_view_obj e=Donemmynaija_eligibility %}
+<section class="Donemmynaija_pro_profile">
+  <div class="Donemmynaija_hero">
+    <div class="Donemmynaija_eyebrow">ARTIST STUDIO</div>
+    <h1>
+      {{ p.Donemmynaija_display_name|default:p.Donemmynaija_username }}
+      {% if p.Donemmynaija_verification_tier == "full_blue" %}
+        <span class="Donemmynaija_badge is-full-blue" title="Full Blue Monetization Mark">&#10003;</span>
+      {% else %}
+        <span class="Donemmynaija_badge is-light" title="Light Verification Mark">&#10003;</span>
+      {% endif %}
+    </h1>
+    <p>
+      Handle: <strong>@{{ p.Donemmynaija_username }}</strong> &bull;
+      Tier: <strong>{% if p.Donemmynaija_verification_tier == "full_blue" %}Full Blue (Monetized){% else %}Light Mark (Free Streaming){% endif %}</strong>
+    </p>
+    <div class="Donemmynaija_pro_actions">
+      <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_upload_btn">+ Upload Track</a>
+      <a href="{% url 'Donemmynaija_edit_profile' %}" class="Donemmynaija_ghost_btn">Edit Profile</a>
+      <a href="{% url 'Donemmynaija_profile' %}" class="Donemmynaija_ghost_btn">View Profile</a>
+    </div>
+  </div>
+
+  <div class="Donemmynaija_section">
+    <div class="Donemmynaija_section_head">
+      <h2>OVERVIEW METRICS</h2>
+    </div>
+    <div class="Donemmynaija_pro_stats">
+      <div class="Donemmynaija_pro_stat">
+        <span class="Donemmynaija_pro_stat_num">{{ e.songs_count }}</span>
+        <span class="Donemmynaija_pro_stat_lbl">Songs (Min {{ e.songs_required }})</span>
+      </div>
+      <div class="Donemmynaija_pro_stat">
+        <span class="Donemmynaija_pro_stat_num">{{ e.followers_count }}</span>
+        <span class="Donemmynaija_pro_stat_lbl">Followers (Min {{ e.followers_required }})</span>
+      </div>
+      <div class="Donemmynaija_pro_stat">
+        <span class="Donemmynaija_pro_stat_num">{{ e.plays_count }}</span>
+        <span class="Donemmynaija_pro_stat_lbl">Plays (Min {{ e.plays_required }})</span>
+      </div>
+      <div class="Donemmynaija_pro_stat">
+        <span class="Donemmynaija_pro_stat_num">${{ p.Donemmynaija_estimated_revenue_usd }}</span>
+        <span class="Donemmynaija_pro_stat_lbl">Est. Revenue</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="Donemmynaija_section">
+    <div class="Donemmynaija_section_head">
+      <h2>MONETIZATION &amp; FULL BLUE VERIFICATION (OPTIONAL)</h2>
+    </div>
+    <div class="Donemmynaija_upload_box">
+      <p class="Donemmynaija_auth_sub">
+        Optional: you can stay on the free <strong>Light Mark</strong> forever. Only apply if you want stream monetization and the <strong>Full Blue Mark</strong>. Your username (<strong>@{{ p.Donemmynaija_username }}</strong>) must match Instagram, Facebook Page, TikTok, and X, with at least <strong>{{ e.songs_required }} songs</strong>, <strong>{{ e.followers_required }} followers</strong>, and <strong>{{ e.plays_required }} plays</strong>.
+      </p>
+
+      <div class="Donemmynaija_existing_box">
+        <div class="Donemmynaija_existing_row">
+          <span>Monetization Status</span>
+          <strong>{{ p.get_Donemmynaija_monetization_status_display }}</strong>
+        </div>
+        <div class="Donemmynaija_existing_row">
+          <span>Songs Requirement</span>
+          <strong>{{ e.songs_count }} / {{ e.songs_required }} {% if e.songs_ok %}&#10003;{% else %}&#10007;{% endif %}</strong>
+        </div>
+        <div class="Donemmynaija_existing_row">
+          <span>Followers Requirement</span>
+          <strong>{{ e.followers_count }} / {{ e.followers_required }} {% if e.followers_ok %}&#10003;{% else %}&#10007;{% endif %}</strong>
+        </div>
+        <div class="Donemmynaija_existing_row">
+          <span>Plays Requirement</span>
+          <strong>{{ e.plays_count }} / {{ e.plays_required }} {% if e.plays_ok %}&#10003;{% else %}&#10007;{% endif %}</strong>
+        </div>
+        <div class="Donemmynaija_existing_row">
+          <span>Failed Attempts</span>
+          <strong>{{ e.failed_attempts }} / {{ p.MAX_VERIFICATION_ATTEMPTS }}</strong>
+        </div>
+        {% if p.Donemmynaija_is_blocked %}
+          <div class="Donemmynaija_existing_row">
+            <span>Blocked Until</span>
+            <strong>{{ p.Donemmynaija_blocked_until|date:"Y-m-d H:i" }}</strong>
+          </div>
+        {% endif %}
+        {% if p.Donemmynaija_last_review_note %}
+          <div class="Donemmynaija_existing_row">
+            <span>Last Note</span>
+            <span>{{ p.Donemmynaija_last_review_note }}</span>
+          </div>
+        {% endif %}
+      </div>
+
+      {% if p.Donemmynaija_is_blocked %}
+        <div class="Donemmynaija_alert">
+          Reapplication blocked until <strong>{{ p.Donemmynaija_blocked_until|date:"Y-m-d H:i" }}</strong> after 3 failed verification attempts.
+        </div>
+      {% else %}
+        <form method="post" class="Donemmynaija_form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="verify_monetization" />
+          {{ Donemmynaija_verification_form.as_p }}
+          <button type="submit" class="Donemmynaija_btn_primary">Apply for Monetization &amp; Blue Mark</button>
+        </form>
+
+        {% if p.Donemmynaija_monetization_enabled or p.Donemmynaija_is_blue_verified %}
+          <form method="post" class="Donemmynaija_form" style="margin-top:12px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="opt_out_monetization" />
+            <button type="submit" class="Donemmynaija_ghost_btn">Opt Out of Monetization (Keep Light Mark)</button>
+          </form>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="Donemmynaija_section">
+    <div class="Donemmynaija_section_head">
+      <h2>PUBLISHED TRACKS</h2>
+    </div>
+    {% if Donemmynaija_tracks %}
+      <div class="Donemmynaija_grid">
+        {% for track in Donemmynaija_tracks %}
+          <div
+            class="Donemmynaija_card Donemmynaija_play_trigger"
+            data-track-id="{{ track.id }}"
+            data-title="{{ track.Donemmynaija_title }}"
+            data-artist="{{ p.Donemmynaija_display_name|default:p.Donemmynaija_username }}"
+            data-audio="{% if track.Donemmynaija_audio_file %}{{ track.Donemmynaija_audio_file.url }}{% endif %}"
+            data-cover="{% if track.Donemmynaija_cover_file %}{{ track.Donemmynaija_cover_file.url }}{% endif %}"
+          >
+            <div class="Donemmynaija_cover_wrap">
+              {% if track.Donemmynaija_cover_file %}
+                <img src="{{ track.Donemmynaija_cover_file.url }}" alt="{{ track.Donemmynaija_title }}" />
+              {% else %}
+                <div class="Donemmynaija_cover_placeholder">&#9835;</div>
+              {% endif %}
+              <div class="Donemmynaija_play_chip">&#9654;</div>
+            </div>
+            <div class="Donemmynaija_card_title">{{ track.Donemmynaija_title }}</div>
+            <div class="Donemmynaija_card_plays" id="Donemmynaija_plays_{{ track.id }}">{{ track.Donemmynaija_plays }} plays</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="Donemmynaija_auth_sub">No tracks published yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="Donemmynaija_section">
+    <div class="Donemmynaija_section_head">
+      <h2>ALBUMS &amp; EPS</h2>
+    </div>
+    {% if Donemmynaija_albums %}
+      <div class="Donemmynaija_grid">
+        {% for album in Donemmynaija_albums %}
+          <a href="{% url 'Donemmynaija_album_detail' album.id %}" class="Donemmynaija_card Donemmynaija_card_link">
+            <div class="Donemmynaija_cover_wrap">
+              {% if album.Donemmynaija_cover_file %}
+                <img src="{{ album.Donemmynaija_cover_file.url }}" alt="{{ album.Donemmynaija_title }}" />
+              {% else %}
+                <div class="Donemmynaija_cover_placeholder">EP</div>
+              {% endif %}
+            </div>
+            <div class="Donemmynaija_card_title">{{ album.Donemmynaija_title }}</div>
+            <div class="Donemmynaija_card_submeta">{{ album.Donemmynaija_release_type }} &bull; {{ album.Donemmynaija_genre }}</div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="Donemmynaija_auth_sub">No albums or EPs published yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endwith %}
+{% endblock %}

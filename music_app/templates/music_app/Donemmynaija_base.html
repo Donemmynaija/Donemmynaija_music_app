@@ -60,6 +60,7 @@
               <div class="Donemmynaija_dropdown_handle">@{{ user.username }}</div>
             </div>
             <a href="{% url 'Donemmynaija_profile' %}" class="Donemmynaija_dropdown_item" role="menuitem">Profile</a>
+            <a href="{% url 'Donemmynaija_edit_profile' %}" class="Donemmynaija_dropdown_item" role="menuitem">Edit Profile</a>
             <a href="{% url 'Donemmynaija_artist_dashboard' %}" class="Donemmynaija_dropdown_item" role="menuitem">Artist Dashboard</a>
             <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_dropdown_item" role="menuitem">Upload Track</a>
             <a href="{% url 'Donemmynaija_service' %}" class="Donemmynaija_dropdown_item" role="menuitem">Service</a>
@@ -172,11 +173,11 @@
       <form method="post" action="{% url 'Donemmynaija_signup' %}" class="Donemmynaija_form Donemmynaija_auth_panel is-hidden" id="Donemmynaija_panel_signup">
         {% csrf_token %}
         {% if Donemmynaija_next %}<input type="hidden" name="next" value="{{ Donemmynaija_next }}" />{% endif %}
-        <label>Email or Gmail Address <input type="email" name="email" required placeholder="you@gmail.com" /></label>
         {% if Donemmynaija_signup_form %}
           {{ Donemmynaija_signup_form.as_p }}
         {% else %}
           <label>Username <input type="text" name="username" required autocomplete="username" placeholder="Choose a username" /></label>
+          <label>Email or Gmail Address <input type="email" name="email" required placeholder="you@gmail.com" /></label>
           <label>Password <input type="password" name="password1" required autocomplete="new-password" placeholder="Create password" /></label>
           <label>Confirm Password <input type="password" name="password2" required autocomplete="new-password" placeholder="Repeat password" /></label>
         {% endif %}
