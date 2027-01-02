@@ -8,12 +8,17 @@
   --Donemmynaija_accent: #38bdf8;
   --Donemmynaija_accent_2: #2563eb;
   --Donemmynaija_danger: #ef4444;
+  --Donemmynaija_player_h: 76px;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  scroll-padding-bottom: calc(var(--Donemmynaija_player_h) + 36px);
 }
 
 html,
@@ -34,10 +39,9 @@ a {
 
 .Donemmynaija_body {
   min-height: 100vh;
-  padding-bottom: 108px;
+  padding-bottom: calc(var(--Donemmynaija_player_h) + 36px + env(safe-area-inset-bottom));
 }
 
-/* Top bar */
 .Donemmynaija_topbar {
   position: sticky;
   top: 0;
@@ -47,7 +51,7 @@ a {
   align-items: center;
   gap: 12px;
   padding: 12px 18px;
-  background: rgba(8, 12, 22, 0.95);
+  background: rgba(8, 12, 22, 0.96);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--Donemmynaija_border);
 }
@@ -111,11 +115,14 @@ a {
   font-weight: 700;
 }
 
-.Donemmynaija_search_form {
-  flex: 1 1 260px;
+.Donemmynaija_search_wrap {
+  position: relative;
+  flex: 1 1 280px;
   max-width: 560px;
   margin: 0 auto;
 }
+
+.Donemmynaija_search_form { width: 100%; }
 
 .Donemmynaija_search_input {
   width: 100%;
@@ -128,8 +135,52 @@ a {
   outline: none;
 }
 
-.Donemmynaija_search_input:focus {
-  border-color: var(--Donemmynaija_accent);
+.Donemmynaija_search_input:focus { border-color: var(--Donemmynaija_accent); }
+
+.Donemmynaija_search_popover {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  border-radius: 16px;
+  border: 1px solid var(--Donemmynaija_border);
+  background: var(--Donemmynaija_surface);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.75);
+  z-index: 85;
+  overflow: hidden;
+}
+
+.Donemmynaija_search_popover.is-open { display: block; }
+
+.Donemmynaija_search_group_label {
+  padding: 8px 14px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--Donemmynaija_accent);
+  background: rgba(8, 12, 22, 0.7);
+  border-bottom: 1px solid rgba(30, 49, 89, 0.55);
+}
+
+.Donemmynaija_search_row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(30, 49, 89, 0.4);
+  cursor: pointer;
+}
+
+.Donemmynaija_search_row:hover { background: rgba(56, 189, 248, 0.1); }
+
+.Donemmynaija_search_thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--Donemmynaija_surface_2);
+  flex-shrink: 0;
 }
 
 .Donemmynaija_top_actions {
@@ -139,12 +190,133 @@ a {
   flex-shrink: 0;
 }
 
-/* Shell & sidebar */
-.Donemmynaija_shell {
-  display: flex;
-  min-height: calc(100vh - 64px);
+.Donemmynaija_notif_wrap { position: relative; }
+
+.Donemmynaija_notif_btn {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: radial-gradient(circle at 30% 20%, rgba(56, 189, 248, 0.18), var(--Donemmynaija_surface_2));
+  color: var(--Donemmynaija_accent);
+  cursor: pointer;
 }
+
+.Donemmynaija_notif_badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--Donemmynaija_bg);
+}
+
+.Donemmynaija_notif_panel {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: 50px;
+  width: min(370px, 92vw);
+  border-radius: 16px;
+  border: 1px solid var(--Donemmynaija_border);
+  background: var(--Donemmynaija_surface);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.72);
+  z-index: 80;
+  overflow: hidden;
+}
+
+.Donemmynaija_notif_panel.is-open { display: block; }
+
+.Donemmynaija_notif_head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--Donemmynaija_border);
+  background: rgba(8, 12, 22, 0.65);
+}
+
+.Donemmynaija_notif_heading {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--Donemmynaija_accent);
+}
+
+.Donemmynaija_notif_mark_all {
+  border: 0;
+  background: transparent;
+  color: var(--Donemmynaija_muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.Donemmynaija_notif_tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 6px;
+  gap: 6px;
+  border-bottom: 1px solid var(--Donemmynaija_border);
+}
+
+.Donemmynaija_notif_tab {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--Donemmynaija_muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.Donemmynaija_notif_tab.is-active {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--Donemmynaija_text);
+}
+
+.Donemmynaija_notif_list { max-height: 360px; overflow-y: auto; }
+
+.Donemmynaija_notif_item {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(30, 49, 89, 0.5);
+}
+
+.Donemmynaija_notif_item.is-unread { background: rgba(37, 99, 235, 0.12); }
+
+.Donemmynaija_notif_dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--Donemmynaija_accent);
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.Donemmynaija_notif_item.is-unread .Donemmynaija_notif_dot { opacity: 1; }
+
+.Donemmynaija_notif_title { font-size: 13px; font-weight: 700; }
+.Donemmynaija_notif_sub, .Donemmynaija_notif_time { font-size: 12px; color: var(--Donemmynaija_muted); margin-top: 2px; }
+.Donemmynaija_notif_empty { padding: 24px 16px; text-align: center; font-size: 13px; color: var(--Donemmynaija_muted); }
+
+.Donemmynaija_shell { display: flex; min-height: calc(100vh - 64px); position: relative; }
 
 .Donemmynaija_sidebar {
   width: 230px;
@@ -160,12 +332,9 @@ a {
   inset: 0;
   z-index: 48;
   background: rgba(3, 6, 14, 0.72);
-  backdrop-filter: blur(4px);
 }
 
-.Donemmynaija_drawer_backdrop.is-open {
-  display: block;
-}
+.Donemmynaija_drawer_backdrop.is-open { display: block; }
 
 .Donemmynaija_nav_label {
   padding: 0 10px 10px;
@@ -175,11 +344,7 @@ a {
   color: var(--Donemmynaija_muted);
 }
 
-.Donemmynaija_nav_list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+.Donemmynaija_nav_list { display: flex; flex-direction: column; gap: 4px; }
 
 .Donemmynaija_nav_link {
   display: block;
@@ -195,8 +360,7 @@ a {
   cursor: pointer;
 }
 
-.Donemmynaija_nav_link:hover,
-.Donemmynaija_nav_link.is-active {
+.Donemmynaija_nav_link:hover, .Donemmynaija_nav_link.is-active {
   background: rgba(56, 189, 248, 0.14);
   color: var(--Donemmynaija_text);
 }
@@ -204,12 +368,11 @@ a {
 .Donemmynaija_main {
   flex: 1;
   min-width: 0;
-  padding: 26px 30px;
+  padding: 26px 30px 120px;
+  max-width: 1680px;
 }
 
-/* Buttons */
-.Donemmynaija_upload_btn,
-.Donemmynaija_btn_primary {
+.Donemmynaija_upload_btn, .Donemmynaija_btn_primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -240,18 +403,24 @@ a {
   white-space: nowrap;
 }
 
-.Donemmynaija_ghost_btn:hover {
-  border-color: var(--Donemmynaija_accent);
+.Donemmynaija_danger_btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.65);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
 }
 
-.Donemmynaija_btn_block {
-  width: 100%;
-}
+.Donemmynaija_danger_btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.Donemmynaija_btn_block { width: 100%; }
 
-/* Avatar & dropdown */
-.Donemmynaija_profile_menu {
-  position: relative;
-}
+.Donemmynaija_profile_menu { position: relative; }
 
 .Donemmynaija_avatar_trigger {
   display: inline-flex;
@@ -265,16 +434,8 @@ a {
   background: var(--Donemmynaija_surface_2);
 }
 
-.Donemmynaija_avatar_img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.Donemmynaija_avatar_fallback {
-  font-size: 13px;
-  font-weight: 800;
-}
+.Donemmynaija_avatar_img { width: 100%; height: 100%; object-fit: cover; }
+.Donemmynaija_avatar_fallback { font-size: 13px; font-weight: 800; }
 
 .Donemmynaija_dropdown {
   display: none;
@@ -286,669 +447,272 @@ a {
   border-radius: 12px;
   border: 1px solid var(--Donemmynaija_border);
   background: var(--Donemmynaija_surface);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
   z-index: 70;
 }
 
-.Donemmynaija_profile_menu.is-open .Donemmynaija_dropdown {
-  display: block;
-}
+.Donemmynaija_profile_menu.is-open .Donemmynaija_dropdown { display: block; }
+@media (hover: hover) { .Donemmynaija_profile_menu:hover .Donemmynaija_dropdown { display: block; } }
 
-@media (hover: hover) {
-  .Donemmynaija_profile_menu:hover .Donemmynaija_dropdown {
-    display: block;
-  }
-}
+.Donemmynaija_dropdown_head { padding: 8px 10px; border-bottom: 1px solid var(--Donemmynaija_border); margin-bottom: 4px; }
+.Donemmynaija_dropdown_name { font-weight: 700; font-size: 14px; }
+.Donemmynaija_dropdown_handle { font-size: 12px; color: var(--Donemmynaija_muted); }
+.Donemmynaija_dropdown_item { display: block; width: 100%; text-align: left; padding: 9px 10px; border-radius: 8px; border: 0; background: transparent; color: var(--Donemmynaija_text); font-size: 13px; cursor: pointer; }
+.Donemmynaija_dropdown_item.is-danger { color: #fca5a5; }
 
-.Donemmynaija_dropdown_head {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--Donemmynaija_border);
-  margin-bottom: 4px;
-}
-
-.Donemmynaija_dropdown_name {
-  font-weight: 700;
-  font-size: 14px;
-}
-
-.Donemmynaija_dropdown_handle {
-  font-size: 12px;
-  color: var(--Donemmynaija_muted);
-}
-
-.Donemmynaija_dropdown_item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 9px 10px;
-  border-radius: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--Donemmynaija_text);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.Donemmynaija_dropdown_item:hover {
-  background: rgba(56, 189, 248, 0.14);
-}
-
-.Donemmynaija_dropdown_item.is-danger {
-  color: #fca5a5;
-}
-
-/* Sections, grids & cards */
-.Donemmynaija_hero {
-  padding: 28px;
-  border-radius: 20px;
-  border: 1px solid var(--Donemmynaija_border);
-  background: linear-gradient(135deg, rgba(14, 22, 41, 0.96), rgba(18, 29, 54, 0.85));
-  margin-bottom: 24px;
-}
-
-.Donemmynaija_hero h1 {
-  margin: 8px 0;
-  font-size: clamp(24px, 4vw, 38px);
-  line-height: 1.15;
-}
-
-.Donemmynaija_section {
-  margin-bottom: 28px;
-}
-
-.Donemmynaija_section_head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.Donemmynaija_section_head h2 {
-  margin: 0;
-  font-size: 16px;
-  letter-spacing: 0.06em;
-}
-
-.Donemmynaija_grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
-  gap: 16px;
-}
-
-.Donemmynaija_card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_surface);
-  cursor: pointer;
-}
-
-.Donemmynaija_cover_wrap {
-  position: relative;
-  aspect-ratio: 1 / 1;
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--Donemmynaija_surface_2);
-}
-
-.Donemmynaija_cover_wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.Donemmynaija_cover_placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  color: var(--Donemmynaija_accent);
-}
-
-.Donemmynaija_play_chip {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(8, 12, 22, 0.85);
-  color: var(--Donemmynaija_accent);
-  border: 1px solid rgba(56, 189, 248, 0.5);
-}
-
-.Donemmynaija_card_title {
-  font-weight: 700;
-  font-size: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.Donemmynaija_card_plays,
-.Donemmynaija_card_submeta {
-  font-size: 12px;
-  color: var(--Donemmynaija_muted);
-}
-
-/* Profile & Dashboard headers */
-.Donemmynaija_pro_profile {
-  max-width: 1120px;
-  margin: 0 auto;
-}
+/* Profile, Dashboard & Edit Profile */
+.Donemmynaija_pro_profile { display: flex; flex-direction: column; gap: 20px; }
 
 .Donemmynaija_pro_hero {
+  position: relative;
   border-radius: 20px;
-  overflow: hidden;
   border: 1px solid var(--Donemmynaija_border);
   background: var(--Donemmynaija_surface);
-  margin-bottom: 24px;
+  overflow: hidden;
 }
 
 .Donemmynaija_pro_banner {
   position: relative;
-  height: 170px;
-  background: linear-gradient(135deg, #0f1f3d, #080c16);
+  z-index: 1;
+  height: clamp(140px, 20vw, 210px);
+  overflow: hidden;
 }
 
-.Donemmynaija_pro_banner img {
+.Donemmynaija_pro_banner img,
+.Donemmynaija_pro_banner_fallback {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
+.Donemmynaija_pro_banner_fallback {
+  background: linear-gradient(135deg, #0f1f40, #163269 55%, #080c16);
+}
+
 .Donemmynaija_pro_header_row {
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
-  padding: 0 22px 22px;
-  margin-top: -42px;
-  position: relative;
+  gap: 20px;
+  padding: 0 24px 24px;
+  margin-top: 0;
 }
 
 .Donemmynaija_pro_identity {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px;
+  flex: 1 1 360px;
   min-width: 0;
 }
 
 .Donemmynaija_pro_avatar_ring {
   width: 96px;
   height: 96px;
+  margin-top: -48px;
   border-radius: 999px;
-  overflow: hidden;
   border: 4px solid var(--Donemmynaija_surface);
   background: var(--Donemmynaija_surface_2);
+  overflow: hidden;
   flex-shrink: 0;
-}
-
-.Donemmynaija_pro_avatar_ring img,
-.Donemmynaija_pro_avatar_txt {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.Donemmynaija_pro_name_line {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.Donemmynaija_pro_name_line h1 {
-  margin: 0;
-  font-size: clamp(22px, 3.5vw, 30px);
-}
-
-.Donemmynaija_badge {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  font-size: 12px;
+  font-size: 26px;
   font-weight: 900;
 }
 
-.Donemmynaija_badge.is-full-blue {
-  background: #2563eb;
-  color: #ffffff;
+.Donemmynaija_pro_avatar_ring img { width: 100%; height: 100%; object-fit: cover; }
+
+.Donemmynaija_pro_identity > div:last-child {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding-top: 14px;
 }
 
-.Donemmynaija_badge.is-light {
-  background: rgba(148, 163, 184, 0.22);
-  color: #e2e8f0;
-}
-
-.Donemmynaija_pro_badge {
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  background: rgba(56, 189, 248, 0.14);
-  color: var(--Donemmynaija_accent);
-}
-
-.Donemmynaija_pro_handle {
-  color: var(--Donemmynaija_muted);
-  font-size: 14px;
-}
-
-.Donemmynaija_pro_bio {
-  margin: 6px 0 0;
-  max-width: 560px;
-  color: #cbd5e1;
-  font-size: 14px;
-}
+.Donemmynaija_pro_name_line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.Donemmynaija_pro_name_line h1 { margin: 0; font-size: clamp(22px, 3vw, 32px); overflow-wrap: anywhere; }
+.Donemmynaija_pro_badge { padding: 3px 9px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); color: var(--Donemmynaija_accent); font-size: 11px; font-weight: 800; }
+.Donemmynaija_pro_handle { font-size: 13px; color: var(--Donemmynaija_muted); margin-top: 4px; }
+.Donemmynaija_pro_bio { margin: 8px 0 0; font-size: 14px; color: var(--Donemmynaija_muted); max-width: 68ch; }
 
 .Donemmynaija_pro_metrics_wrap {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
   gap: 12px;
+  flex: 1 1 320px;
+  min-width: 0;
+  padding-top: 14px;
 }
+
+.Donemmynaija_pro_actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 
 .Donemmynaija_pro_stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  width: 100%;
 }
 
 .Donemmynaija_pro_stat {
   padding: 14px 16px;
   border-radius: 14px;
   border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_surface);
-  text-align: center;
-}
-
-.Donemmynaija_pro_stat_num {
-  display: block;
-  font-size: 20px;
-  font-weight: 800;
-}
-
-.Donemmynaija_pro_stat_lbl {
-  font-size: 12px;
-  color: var(--Donemmynaija_muted);
-}
-
-.Donemmynaija_pro_actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.Donemmynaija_settings_tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 22px;
-  border-top: 1px solid var(--Donemmynaija_border);
-  background: rgba(8, 12, 22, 0.55);
-}
-
-.Donemmynaija_settings_tab {
-  padding: 13px 14px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--Donemmynaija_muted);
-  border-bottom: 2px solid transparent;
-}
-
-.Donemmynaija_settings_tab.is-active {
-  color: var(--Donemmynaija_accent);
-  border-bottom-color: var(--Donemmynaija_accent);
-}
-
-.Donemmynaija_settings_tab.is-danger {
-  margin-left: auto;
-  color: #fca5a5;
-}
-
-.Donemmynaija_settings_grid_2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.Donemmynaija_check_inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--Donemmynaija_muted);
-  margin-top: 4px;
-}
-
-.Donemmynaija_danger_card {
-  border-color: rgba(239, 68, 68, 0.45);
-}
-
-.Donemmynaija_danger_title {
-  margin: 0 0 8px;
-  color: #fca5a5;
-}
-
-.Donemmynaija_danger_btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 11px 18px;
-  border-radius: 10px;
-  border: 0;
-  background: var(--Donemmynaija_danger);
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.Donemmynaija_danger_btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.Donemmynaija_existing_box {
-  border-radius: 12px;
-  border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_bg);
-  padding: 12px 14px;
-  margin-bottom: 14px;
-}
-
-.Donemmynaija_existing_title {
-  font-weight: 800;
-  font-size: 13px;
-  margin-bottom: 8px;
-  color: var(--Donemmynaija_accent);
-}
-
-.Donemmynaija_existing_row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid rgba(30, 49, 89, 0.55);
-  font-size: 13px;
-}
-
-.Donemmynaija_existing_row:last-child {
-  border-bottom: 0;
-}
-
-/* Upload stage & dark inputs */
-.Donemmynaija_upload_stage {
-  max-width: 780px;
-  margin: 0 auto;
-}
-
-.Donemmynaija_upload_header {
-  text-align: center;
-  margin-bottom: 24px;
-}
-
-.Donemmynaija_eyebrow {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: var(--Donemmynaija_accent);
-  text-transform: uppercase;
-}
-
-.Donemmynaija_upload_header h1 {
-  margin: 6px 0 8px;
-  font-size: clamp(26px, 4.5vw, 36px);
-}
-
-.Donemmynaija_upload_header p {
-  margin: 0;
-  color: var(--Donemmynaija_muted);
-}
-
-.Donemmynaija_type_grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.Donemmynaija_type_card {
-  padding: 20px;
-  border-radius: 16px;
-  border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_surface);
-  color: var(--Donemmynaija_text);
-  text-align: left;
-  cursor: pointer;
-}
-
-.Donemmynaija_type_card.is-selected {
-  border-color: var(--Donemmynaija_accent);
-  background: rgba(56, 189, 248, 0.1);
-}
-
-.Donemmynaija_type_icon {
-  font-size: 24px;
-  margin-bottom: 10px;
-}
-
-.Donemmynaija_type_name {
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.Donemmynaija_type_desc {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--Donemmynaija_muted);
-}
-
-.Donemmynaija_next_wrap {
-  margin-top: 20px;
-  text-align: center;
-}
-
-.Donemmynaija_upload_form,
-.Donemmynaija_upload_box,
-.Donemmynaija_form {
+  background: var(--Donemmynaija_surface_2);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 4px;
+  min-width: 0;
 }
 
-.Donemmynaija_upload_form,
-.Donemmynaija_upload_box {
-  padding: 24px;
+.Donemmynaija_pro_stat_num { font-size: 22px; font-weight: 900; line-height: 1.15; }
+.Donemmynaija_pro_stat_lbl { font-size: 12px; color: var(--Donemmynaija_muted); }
+
+.Donemmynaija_settings_tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 22px 18px; border-top: 1px solid var(--Donemmynaija_border); }
+.Donemmynaija_settings_tab { padding: 8px 14px; border-radius: 10px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface_2); color: var(--Donemmynaija_muted); font-size: 13px; font-weight: 700; }
+.Donemmynaija_settings_tab.is-active { border-color: var(--Donemmynaija_accent); background: rgba(56, 189, 248, 0.16); color: var(--Donemmynaija_text); }
+.Donemmynaija_settings_tab.is-danger { color: #fca5a5; }
+.Donemmynaija_settings_grid_2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.Donemmynaija_check_inline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--Donemmynaija_muted); margin-top: 6px; }
+
+.Donemmynaija_existing_box { padding: 14px; border-radius: 12px; border: 1px solid var(--Donemmynaija_border); background: rgba(8, 12, 22, 0.65); display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.Donemmynaija_existing_title { font-size: 12px; font-weight: 800; color: var(--Donemmynaija_accent); text-transform: uppercase; }
+.Donemmynaija_existing_row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; }
+.Donemmynaija_alert { padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.14); color: #fecaca; font-size: 13px; margin-bottom: 12px; }
+.Donemmynaija_danger_card { border-color: rgba(239, 68, 68, 0.5); }
+.Donemmynaija_danger_title { margin: 0 0 8px; color: #fca5a5; }
+
+/* Upload & EP/Album Multi-Track Builder */
+.Donemmynaija_upload_stage { max-width: 880px; margin: 0 auto; }
+.Donemmynaija_upload_header { margin-bottom: 20px; }
+.Donemmynaija_upload_header h1 { margin: 6px 0; font-size: clamp(24px, 3.6vw, 34px); }
+.Donemmynaija_type_grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.Donemmynaija_type_card { position: relative; text-align: left; padding: 18px; border-radius: 16px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface); color: var(--Donemmynaija_text); cursor: pointer; }
+.Donemmynaija_type_card.is-selected { border-color: var(--Donemmynaija_accent); background: rgba(56, 189, 248, 0.14); }
+.Donemmynaija_type_icon { font-size: 22px; color: var(--Donemmynaija_accent); margin-bottom: 8px; }
+.Donemmynaija_type_name { font-size: 16px; font-weight: 800; }
+.Donemmynaija_type_desc { font-size: 12px; color: var(--Donemmynaija_muted); margin-top: 4px; }
+.Donemmynaija_type_check { position: absolute; top: 14px; right: 14px; font-weight: 900; color: var(--Donemmynaija_accent); }
+.Donemmynaija_next_wrap { margin-top: 18px; }
+
+.Donemmynaija_upload_form, .Donemmynaija_upload_box {
+  padding: 22px;
   border-radius: 18px;
   border: 1px solid var(--Donemmynaija_border);
   background: var(--Donemmynaija_surface);
 }
 
-.Donemmynaija_step_bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--Donemmynaija_border);
-  font-weight: 800;
-  color: var(--Donemmynaija_accent);
-}
+.Donemmynaija_step_bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; font-weight: 800; color: var(--Donemmynaija_accent); }
+.Donemmynaija_ep_tracks_head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 0 12px; font-weight: 800; }
+.Donemmynaija_ep_tracks_list { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+.Donemmynaija_ep_track_card { padding: 16px; border-radius: 14px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface_2); display: flex; flex-direction: column; gap: 10px; }
+.Donemmynaija_ep_track_top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.Donemmynaija_ep_track_label { font-size: 13px; font-weight: 900; color: var(--Donemmynaija_accent); }
+.Donemmynaija_feat_preview { font-size: 12px; color: var(--Donemmynaija_accent); margin-top: 4px; }
+.Donemmynaija_service_list { display: flex; flex-direction: column; gap: 10px; padding-left: 18px; color: var(--Donemmynaija_muted); }
 
-.Donemmynaija_field {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #cbd5e1;
-}
+/* Album Detail */
+.Donemmynaija_album_banner { display: flex; flex-wrap: wrap; gap: 22px; padding: 22px; border-radius: 20px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface); margin-bottom: 24px; }
+.Donemmynaija_album_cover_lg { width: 190px; height: 190px; border-radius: 14px; overflow: hidden; background: var(--Donemmynaija_surface_2); flex-shrink: 0; }
+.Donemmynaija_album_cover_lg img { width: 100%; height: 100%; object-fit: cover; }
+.Donemmynaija_tracklist { display: flex; flex-direction: column; gap: 10px; }
+.Donemmynaija_track_row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface); cursor: pointer; }
+.Donemmynaija_track_num { width: 28px; text-align: center; font-weight: 800; color: var(--Donemmynaija_muted); }
+.Donemmynaija_track_thumb { width: 52px; height: 52px; border-radius: 10px; overflow: hidden; background: var(--Donemmynaija_surface_2); flex-shrink: 0; }
+.Donemmynaija_track_thumb img { width: 100%; height: 100%; object-fit: cover; }
+.Donemmynaija_track_info { flex: 1; min-width: 0; }
 
-.Donemmynaija_field input[type="text"],
-.Donemmynaija_field input[type="email"],
-.Donemmynaija_field input[type="password"],
-.Donemmynaija_field input[type="url"],
-.Donemmynaija_field select,
-.Donemmynaija_field textarea,
-.Donemmynaija_form input[type="text"],
-.Donemmynaija_form input[type="email"],
-.Donemmynaija_form input[type="password"],
-.Donemmynaija_form input[type="url"],
-.Donemmynaija_form select,
-.Donemmynaija_form textarea {
-  width: 100%;
-  min-width: 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_bg);
-  color: var(--Donemmynaija_text);
-  font-size: 14px;
-  outline: none;
-}
+/* Public Artist Profile & Discover */
+.Donemmynaija_artist_banner_card { border-radius: 20px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface); overflow: hidden; margin-bottom: 26px; }
+.Donemmynaija_artist_banner_bg { height: clamp(130px, 22vw, 200px); background: linear-gradient(135deg, #0f1f40, #163269 55%, #080c16); }
+.Donemmynaija_artist_banner_bg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.Donemmynaija_artist_banner_body { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px; padding: 0 24px 24px; margin-top: -48px; }
+.Donemmynaija_artist_hero_avatar { width: 104px; height: 104px; border-radius: 999px; border: 4px solid var(--Donemmynaija_surface); background: var(--Donemmynaija_surface_2); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900; flex-shrink: 0; }
+.Donemmynaija_artist_hero_avatar img { width: 100%; height: 100%; object-fit: cover; }
+.Donemmynaija_artist_hero_info { flex: 1 1 280px; min-width: 0; padding-top: 52px; }
+.Donemmynaija_artist_hero_name_row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.Donemmynaija_artist_hero_name_row h1 { margin: 0; font-size: clamp(22px, 3.2vw, 32px); overflow-wrap: anywhere; }
+.Donemmynaija_artist_bio { margin: 8px 0; color: var(--Donemmynaija_muted); font-size: 14px; max-width: 720px; }
+.Donemmynaija_artist_hero_actions { padding-bottom: 6px; }
 
-.Donemmynaija_field input:focus,
-.Donemmynaija_field select:focus,
-.Donemmynaija_field textarea:focus,
-.Donemmynaija_form input:focus,
-.Donemmynaija_form select:focus,
-.Donemmynaija_form textarea:focus {
-  border-color: var(--Donemmynaija_accent);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
-}
+.Donemmynaija_hero { padding: 28px; border-radius: 20px; border: 1px solid var(--Donemmynaija_border); background: linear-gradient(135deg, rgba(14, 22, 41, 0.96), rgba(18, 29, 54, 0.85)); margin-bottom: 24px; }
+.Donemmynaija_hero h1 { margin: 8px 0; font-size: clamp(24px, 4vw, 38px); }
+.Donemmynaija_eyebrow { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; color: var(--Donemmynaija_accent); text-transform: uppercase; }
 
-.Donemmynaija_field input[type="file"],
-.Donemmynaija_form input[type="file"] {
-  width: 100%;
-  max-width: 100%;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px dashed rgba(56, 189, 248, 0.45);
-  background: var(--Donemmynaija_bg);
-  color: var(--Donemmynaija_muted);
-  font-size: 13px;
-  cursor: pointer;
-}
+.Donemmynaija_radar_box { padding: 20px 22px; border-radius: 18px; border: 1px solid var(--Donemmynaija_border); background: linear-gradient(180deg, rgba(14, 22, 41, 0.96), rgba(8, 12, 22, 0.96)); margin-bottom: 24px; }
+.Donemmynaija_radar_top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.Donemmynaija_radar_heading { margin: 4px 0 0; font-size: clamp(18px, 2.8vw, 24px); }
+.Donemmynaija_radar_sort_form { display: flex; align-items: center; gap: 8px; }
+.Donemmynaija_sr_label { font-size: 12px; color: var(--Donemmynaija_muted); font-weight: 700; }
+.Donemmynaija_sort_select { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_bg); color: var(--Donemmynaija_text); font-size: 13px; font-weight: 700; }
 
-.Donemmynaija_field input[type="file"]::file-selector-button,
-.Donemmynaija_form input[type="file"]::file-selector-button {
-  margin-right: 12px;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--Donemmynaija_surface_2);
-  color: var(--Donemmynaija_text);
-  font-weight: 700;
-  font-size: 12px;
-  cursor: pointer;
-}
+.Donemmynaija_facet_tabs, .Donemmynaija_genre_bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.Donemmynaija_facet_pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface_2); color: var(--Donemmynaija_muted); font-size: 13px; font-weight: 700; }
+.Donemmynaija_facet_pill.is-active { border-color: var(--Donemmynaija_accent); background: rgba(56, 189, 248, 0.16); color: var(--Donemmynaija_text); }
+.Donemmynaija_facet_count { padding: 2px 7px; border-radius: 999px; background: rgba(8, 12, 22, 0.75); color: var(--Donemmynaija_accent); font-size: 11px; }
+.Donemmynaija_genre_pill { padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(30, 49, 89, 0.8); color: var(--Donemmynaija_muted); font-size: 12px; font-weight: 700; }
+.Donemmynaija_genre_pill.is-active { background: var(--Donemmynaija_accent_2); border-color: var(--Donemmynaija_accent); color: #ffffff; }
 
-.Donemmynaija_ep_tracks_head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 14px 0 10px;
-  font-weight: 800;
-}
+.Donemmynaija_section { margin-bottom: 28px; }
+.Donemmynaija_section_head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.Donemmynaija_section_head h2 { margin: 0; font-size: 16px; letter-spacing: 0.06em; }
 
-.Donemmynaija_ep_tracks_list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
+.Donemmynaija_artist_strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%), 1fr)); gap: 12px; }
+.Donemmynaija_artist_card { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 14px; border-radius: 16px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface); min-width: 0; }
+.Donemmynaija_artist_card_link { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.Donemmynaija_artist_avatar { width: 52px; height: 52px; border-radius: 999px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--Donemmynaija_surface_2); font-weight: 800; flex-shrink: 0; }
+.Donemmynaija_artist_avatar img { width: 100%; height: 100%; object-fit: cover; }
+.Donemmynaija_artist_meta { min-width: 0; flex: 1; }
+.Donemmynaija_artist_name { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 14px; }
+.Donemmynaija_artist_sub { font-size: 12px; color: var(--Donemmynaija_muted); }
+.Donemmynaija_artist_stats { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--Donemmynaija_muted); }
+.Donemmynaija_artist_stats strong { color: var(--Donemmynaija_text); font-weight: 800; }
+.Donemmynaija_artist_action { display: flex; justify-content: flex-end; }
 
-.Donemmynaija_ep_track_card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px;
-  border-radius: 14px;
-  border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_surface_2);
-}
+.Donemmynaija_follow_btn { display: inline-flex; align-items: center; justify-content: center; min-width: 108px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--Donemmynaija_accent); background: linear-gradient(135deg, var(--Donemmynaija_accent), #0ea5e9); color: #051120; font-size: 13px; font-weight: 800; cursor: pointer; }
+.Donemmynaija_follow_btn.is-following { background: transparent; color: var(--Donemmynaija_text); border-color: var(--Donemmynaija_border); }
+.Donemmynaija_follow_btn.is-self { background: var(--Donemmynaija_surface_2); color: var(--Donemmynaija_muted); border-color: var(--Donemmynaija_border); }
 
-.Donemmynaija_ep_track_label {
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--Donemmynaija_accent);
-}
+.Donemmynaija_badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 999px; font-size: 11px; font-weight: 900; }
+.Donemmynaija_badge.is-full-blue { background: #2563eb; color: #ffffff; }
+.Donemmynaija_badge.is-light { background: rgba(56, 189, 248, 0.2); color: var(--Donemmynaija_accent); }
 
-.is-hidden {
-  display: none !important;
-}
+.Donemmynaija_grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 16px; }
+.Donemmynaija_card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface); min-width: 0; }
+.Donemmynaija_cover_wrap { position: relative; aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; background: var(--Donemmynaija_surface_2); }
+.Donemmynaija_cover_wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.Donemmynaija_cover_placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-weight: 800; color: var(--Donemmynaija_accent); }
+.Donemmynaija_play_chip { position: absolute; right: 8px; bottom: 8px; width: 32px; height: 32px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: rgba(8, 12, 22, 0.85); color: var(--Donemmynaija_accent); border: 1px solid rgba(56, 189, 248, 0.5); }
+.Donemmynaija_card_title { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.Donemmynaija_card_plays, .Donemmynaija_card_submeta, .Donemmynaija_card_artist { font-size: 12px; color: var(--Donemmynaija_muted); }
 
-/* Messages, alerts & footer */
-.Donemmynaija_messages {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 18px;
-}
+.Donemmynaija_feed_list { display: flex; flex-direction: column; gap: 10px; }
+.Donemmynaija_feed_row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface); cursor: pointer; }
+.Donemmynaija_feed_row:hover { border-color: rgba(56, 189, 248, 0.55); }
+.Donemmynaija_feed_cover { position: relative; width: 62px; height: 62px; border-radius: 10px; overflow: hidden; background: var(--Donemmynaija_surface_2); flex-shrink: 0; }
+.Donemmynaija_feed_cover img { width: 100%; height: 100%; object-fit: cover; }
+.Donemmynaija_feed_main { flex: 1; min-width: 0; }
+.Donemmynaija_feed_title_row { display: flex; align-items: center; gap: 8px; }
+.Donemmynaija_wave_bar { display: flex; align-items: flex-end; gap: 3px; height: 18px; margin-top: 8px; }
+.Donemmynaija_wave_bar span { flex: 1; max-width: 6px; height: 45%; border-radius: 999px; background: rgba(56, 189, 248, 0.35); }
+.Donemmynaija_wave_bar span:nth-child(2n) { height: 85%; }
+.Donemmynaija_wave_bar span:nth-child(3n) { height: 60%; }
+.Donemmynaija_feed_actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.Donemmynaija_like_btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 999px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface_2); color: var(--Donemmynaija_muted); font-size: 12px; font-weight: 700; cursor: pointer; }
+.Donemmynaija_like_btn.is-liked { border-color: rgba(239, 68, 68, 0.6); color: #fca5a5; background: rgba(239, 68, 68, 0.14); }
 
-.Donemmynaija_toast,
-.Donemmynaija_alert {
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  background: rgba(14, 22, 41, 0.95);
-  font-size: 14px;
-}
+.is-hidden { display: none !important; }
+.Donemmynaija_messages { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.Donemmynaija_toast { padding: 12px 16px; border-radius: 12px; border: 1px solid rgba(56, 189, 248, 0.35); background: rgba(14, 22, 41, 0.95); font-size: 14px; }
 
-.Donemmynaija_alert {
-  border-color: rgba(239, 68, 68, 0.5);
-  color: #fecaca;
-}
+.Donemmynaija_footer { margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--Donemmynaija_border); text-align: center; color: var(--Donemmynaija_muted); font-size: 13px; }
+.Donemmynaija_footer_links { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 10px; }
+.Donemmynaija_footer_btn, .Donemmynaija_inline_form { display: inline; border: 0; background: transparent; color: inherit; padding: 0; cursor: pointer; }
 
-.Donemmynaija_footer {
-  margin-top: 44px;
-  padding-top: 20px;
-  border-top: 1px solid var(--Donemmynaija_border);
-  text-align: center;
-  color: var(--Donemmynaija_muted);
-  font-size: 13px;
-}
-
-.Donemmynaija_footer_links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 10px;
-}
-
-.Donemmynaija_footer_btn,
-.Donemmynaija_inline_form {
-  display: inline;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  padding: 0;
-  cursor: pointer;
-}
-
-/* Bottom audio bar + Donemmynaija custom dark player */
+/* Sticky Bottom Audio Bar */
 .Donemmynaija_player_bar {
   position: fixed;
   left: 0;
@@ -959,11 +723,11 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  min-height: var(--Donemmynaija_player_h);
+  max-height: 124px;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, rgba(10, 16, 30, 0.98), rgba(6, 10, 19, 0.99));
   border-top: 1px solid rgba(56, 189, 248, 0.28);
-  box-shadow: 0 -14px 36px rgba(2, 6, 17, 0.78);
-  backdrop-filter: blur(16px);
 }
 
 .Donemmynaija_player_meta {
@@ -971,14 +735,7 @@ a {
   align-items: center;
   gap: 12px;
   min-width: 0;
-  flex: 1 1 200px;
-}
-
-.Donemmynaija_player_title,
-.Donemmynaija_player_artist {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 0 1 260px;
 }
 
 .Donemmynaija_player_cover {
@@ -990,27 +747,35 @@ a {
   flex-shrink: 0;
 }
 
-.Donemmynaija_player_title {
-  font-size: 14px;
-  font-weight: 700;
+.Donemmynaija_player_meta > div {
+  min-width: 0;
+  flex: 1;
 }
 
+.Donemmynaija_player_title,
 .Donemmynaija_player_artist {
-  font-size: 12px;
-  color: var(--Donemmynaija_muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.Donemmynaija_player_title { font-size: 14px; font-weight: 700; }
+.Donemmynaija_player_artist { font-size: 12px; color: var(--Donemmynaija_muted); }
 
 .Donemmynaija_player_controls {
   display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 12px;
-  flex: 1 1 460px;
+  gap: 10px;
+  flex: 1 1 420px;
   max-width: 680px;
+  min-width: 0;
 }
 
 .Donemmynaija_play_btn {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: 999px;
   border: 0;
   background: linear-gradient(135deg, var(--Donemmynaija_accent), var(--Donemmynaija_accent_2));
@@ -1019,17 +784,12 @@ a {
   font-weight: 900;
   cursor: pointer;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
 }
 
 .Donemmynaija_time_label {
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
   color: #cbd5e1;
-  min-width: 40px;
+  min-width: 36px;
   text-align: center;
   flex-shrink: 0;
 }
@@ -1042,12 +802,11 @@ a {
   border-radius: 999px;
   background: #1a2b4d;
   outline: none;
-  cursor: pointer;
 }
 
 .Donemmynaija_scrubber {
   flex: 1 1 auto;
-  min-width: 110px;
+  min-width: 60px;
 }
 
 .Donemmynaija_volume_slider {
@@ -1055,287 +814,85 @@ a {
   flex-shrink: 0;
 }
 
-.Donemmynaija_scrubber::-webkit-slider-thumb,
-.Donemmynaija_volume_slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--Donemmynaija_accent);
-  border: 2px solid var(--Donemmynaija_bg);
-  cursor: pointer;
-}
+.Donemmynaija_audio_hidden { display: none; }
 
-.Donemmynaija_stop_btn {
-  border-color: rgba(248, 113, 113, 0.45);
-  color: #fecaca;
-  background: rgba(127, 29, 29, 0.25);
-}
+/* Auth & Modals */
+.Donemmynaija_auth_backdrop { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(3, 6, 14, 0.78); }
+.Donemmynaija_auth_dialog { position: relative; width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; padding: 24px; border-radius: 18px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface); }
+.Donemmynaija_auth_close { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_bg); color: var(--Donemmynaija_text); font-size: 20px; cursor: pointer; }
+.Donemmynaija_auth_brand { text-align: center; margin-bottom: 16px; }
+.Donemmynaija_auth_title { font-size: 16px; font-weight: 900; }
+.Donemmynaija_auth_subtitle, .Donemmynaija_auth_legal { font-size: 12px; color: var(--Donemmynaija_muted); }
+.Donemmynaija_auth_tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.Donemmynaija_auth_tab { padding: 10px; border-radius: 9px; border: 0; background: var(--Donemmynaija_bg); color: var(--Donemmynaija_muted); font-weight: 700; cursor: pointer; }
+.Donemmynaija_auth_tab.is-active { background: linear-gradient(135deg, var(--Donemmynaija_accent), var(--Donemmynaija_accent_2)); color: #051120; }
+.Donemmynaija_auth_providers, .Donemmynaija_form { display: flex; flex-direction: column; gap: 10px; }
+.Donemmynaija_provider_btn { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px; border-radius: 11px; border: 1px solid var(--Donemmynaija_border); background: var(--Donemmynaija_surface_2); color: var(--Donemmynaija_text); font-weight: 700; cursor: pointer; }
+.Donemmynaija_provider_icon { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: rgba(56, 189, 248, 0.18); color: var(--Donemmynaija_accent); }
+.Donemmynaija_auth_divider { text-align: center; margin: 12px 0 6px; font-size: 11px; color: var(--Donemmynaija_muted); }
+.Donemmynaija_auth_note { font-size: 12px; color: var(--Donemmynaija_accent); text-align: center; }
 
-.Donemmynaija_stop_btn:hover {
-  border-color: #f87171;
-  background: rgba(185, 28, 28, 0.4);
-}
-
-.Donemmynaija_audio_hidden {
-  display: none;
-}
-
-.Donemmynaija_audio_el {
-  width: min(520px, 52vw);
-  min-width: 180px;
-}
-
-/* Auth & Deactivation modal */
-.Donemmynaija_auth_backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(3, 6, 14, 0.78);
-}
-
-.Donemmynaija_auth_dialog {
-  position: relative;
+.Donemmynaija_field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; }
+.Donemmynaija_field input,
+.Donemmynaija_field select,
+.Donemmynaija_field textarea {
   width: 100%;
-  max-width: 460px;
-  max-height: 90vh;
-  overflow-y: auto;
-  padding: 24px;
-  border-radius: 18px;
-  border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_surface);
-}
-
-.Donemmynaija_auth_close {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_bg);
-  color: var(--Donemmynaija_text);
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.Donemmynaija_auth_brand {
-  text-align: center;
-  margin-bottom: 16px;
-}
-
-.Donemmynaija_auth_title {
-  font-size: 16px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  color: var(--Donemmynaija_text);
-}
-
-.Donemmynaija_auth_subtitle {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--Donemmynaija_muted);
-}
-
-.Donemmynaija_auth_tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 14px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--Donemmynaija_bg);
-  border: 1px solid var(--Donemmynaija_border);
-}
-
-.Donemmynaija_auth_tab {
-  padding: 10px 12px;
-  border-radius: 9px;
-  border: 0;
-  background: transparent;
-  color: var(--Donemmynaija_muted);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.Donemmynaija_auth_tab.is-active {
-  background: linear-gradient(135deg, var(--Donemmynaija_accent), var(--Donemmynaija_accent_2));
-  color: #051120;
-  font-weight: 800;
-}
-
-.Donemmynaija_auth_providers {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.Donemmynaija_provider_btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 14px;
+  padding: 11px 13px;
   border-radius: 11px;
   border: 1px solid var(--Donemmynaija_border);
-  background: var(--Donemmynaija_surface_2);
+  background: var(--Donemmynaija_bg);
   color: var(--Donemmynaija_text);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
+  font-family: inherit;
 }
 
-.Donemmynaija_provider_btn:hover {
-  border-color: var(--Donemmynaija_accent);
-  background: rgba(56, 189, 248, 0.12);
-}
-
-.Donemmynaija_provider_icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 900;
-  background: rgba(56, 189, 248, 0.18);
-  color: var(--Donemmynaija_accent);
-}
-
-.Donemmynaija_auth_divider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 14px 0 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--Donemmynaija_muted);
-}
-
-.Donemmynaija_auth_note {
-  font-size: 12px;
-  color: var(--Donemmynaija_accent);
-  text-align: center;
-  min-height: 16px;
-  margin-bottom: 6px;
-}
-
-.Donemmynaija_auth_legal {
-  margin: 12px 0 0;
-  font-size: 11px;
-  line-height: 1.45;
-  text-align: center;
-  color: var(--Donemmynaija_muted);
-}
-
-/* Tablet & Mobile breakpoints */
+/* Global Multi-Device Breakpoints */
 @media (max-width: 960px) {
-  .Donemmynaija_menu_toggle {
-    display: inline-flex;
-  }
-
-  .Donemmynaija_sidebar {
-    position: fixed;
-    top: 64px;
-    left: 0;
-    bottom: 0;
-    z-index: 55;
-    width: 260px;
-    transform: translateX(-100%);
-    transition: transform 0.22s ease;
-    background: var(--Donemmynaija_surface);
-    overflow-y: auto;
-  }
-
-  .Donemmynaija_sidebar.is-open {
-    transform: translateX(0);
-  }
-
-  .Donemmynaija_main {
-    padding: 20px 16px;
-  }
-
-  .Donemmynaija_pro_metrics_wrap {
-    align-items: flex-start;
-    width: 100%;
-  }
+  .Donemmynaija_menu_toggle { display: inline-flex; }
+  .Donemmynaija_sidebar { position: fixed; top: 64px; left: 0; bottom: 0; z-index: 55; width: min(265px, 84vw); transform: translateX(-100%); transition: transform 0.22s ease; background: var(--Donemmynaija_surface); }
+  .Donemmynaija_sidebar.is-open { transform: translateX(0); }
+  .Donemmynaija_main { padding: 20px 16px 140px; }
+  .Donemmynaija_type_grid, .Donemmynaija_settings_grid_2 { grid-template-columns: 1fr; }
+  .Donemmynaija_pro_header_row { flex-direction: column; align-items: stretch; }
 }
 
 @media (max-width: 720px) {
-  .Donemmynaija_tier_pill {
-    display: none;
-  }
-
-  .Donemmynaija_search_form {
-    order: 3;
-    flex-basis: 100%;
-    max-width: 100%;
-  }
-
-  .Donemmynaija_type_grid,
-  .Donemmynaija_settings_grid_2 {
-    grid-template-columns: 1fr;
-  }
-
-  .Donemmynaija_settings_tab.is-danger {
-    margin-left: 0;
-  }
-
-  .Donemmynaija_grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-
-  .Donemmynaija_upload_form,
-  .Donemmynaija_upload_box,
-  .Donemmynaija_hero {
-    padding: 16px;
-    border-radius: 14px;
-  }
-
+  :root { --Donemmynaija_player_h: 112px; }
+  .Donemmynaija_tier_pill { display: none; }
+  .Donemmynaija_search_wrap { order: 3; flex-basis: 100%; max-width: 100%; }
+  .Donemmynaija_grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .Donemmynaija_feed_row { flex-wrap: wrap; }
   .Donemmynaija_player_bar {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    max-height: none;
   }
-
-  .Donemmynaija_player_controls {
-    flex-wrap: wrap;
-    gap: 8px;
+  .Donemmynaija_player_meta {
+    flex: 0 0 auto;
+    gap: 10px;
   }
-
-  .Donemmynaija_volume_slider {
-    width: 68px;
-  }
-
-  .Donemmynaija_audio_el {
-    width: 100%;
+  .Donemmynaija_player_cover {
+    width: 36px;
     height: 36px;
   }
-
-  .Donemmynaija_body {
-    padding-bottom: 132px;
+  .Donemmynaija_player_controls {
+    flex: 0 0 auto;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    gap: 8px;
   }
+  .Donemmynaija_play_btn {
+    width: 34px;
+    height: 34px;
+  }
+  .Donemmynaija_volume_slider { display: none; }
+  .Donemmynaija_body { padding-bottom: calc(var(--Donemmynaija_player_h) + 28px + env(safe-area-inset-bottom)); }
+  .Donemmynaija_pro_stats { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 400px) {
-  .Donemmynaija_grid {
-    grid-template-columns: 1fr;
-  }
-
-  .Donemmynaija_upload_btn,
-  .Donemmynaija_ghost_btn {
-    padding: 8px 12px;
-    font-size: 12px;
-  }
+@media (max-width: 420px) {
+  .Donemmynaija_grid { grid-template-columns: 1fr; }
+  .Donemmynaija_artist_banner_body, .Donemmynaija_pro_header_row { padding: 0 14px 18px; }
 }

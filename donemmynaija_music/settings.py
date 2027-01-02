@@ -74,6 +74,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "music_app.context_processors.Donemmynaija_profile_context",
+                "music_app.context_processors.Donemmynaija_notifications_context",
             ],
         },
     },

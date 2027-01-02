@@ -84,8 +84,6 @@ def extract_social_handle(url_or_handle: str) -> str:
 
 
 class Donemmynaija_ReservedHandle(models.Model):
-    """Permanently locks every registered lowercase username/stage name so nobody else can reuse it."""
-
     Donemmynaija_handle = models.CharField(
         max_length=60,
         unique=True,
@@ -114,8 +112,6 @@ class Donemmynaija_ReservedHandle(models.Model):
 
 
 class Donemmynaija_BlacklistedIdentity(models.Model):
-    """Permanently blocks deactivated usernames and emails from signing in or registering again."""
-
     Donemmynaija_username = models.CharField(max_length=60, unique=True, db_index=True)
     Donemmynaija_email = models.EmailField(unique=True, db_index=True)
     Donemmynaija_reason = models.CharField(max_length=160, default="user_deactivated")
@@ -129,8 +125,6 @@ class Donemmynaija_BlacklistedIdentity(models.Model):
 
 
 class Donemmynaija_EmailChangeRequest(models.Model):
-    """Stores a pending email change verified via a code sent to the previous/old email address."""
-
     Donemmynaija_user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -157,13 +151,11 @@ class Donemmynaija_EmailChangeRequest(models.Model):
 
 
 class Donemmynaija_Profile(models.Model):
-    """Artist/listener profile with light mark, full blue monetization mark, and 3-strike cooldown."""
-
     MONETIZATION_MIN_SONGS = 2
     MONETIZATION_MIN_FOLLOWERS = 5000
     MONETIZATION_MIN_PLAYS = 200000
     MAX_VERIFICATION_ATTEMPTS = 3
-    COOLDOWN_DAYS = 90  # 3 months
+    COOLDOWN_DAYS = 90
 
     class VerificationTier(models.TextChoices):
         LIGHT = "light", "Light Verification Mark"
@@ -561,6 +553,14 @@ class Donemmynaija_Track(models.Model):
     class Meta:
         ordering = ["-Donemmynaija_plays", "-Donemmynaija_created_at"]
 
+    @property
+    def Donemmynaija_effective_cover(self):
+        if self.Donemmynaija_cover_file:
+            return self.Donemmynaija_cover_file
+        if self.Donemmynaija_album and self.Donemmynaija_album.Donemmynaija_cover_file:
+            return self.Donemmynaija_album.Donemmynaija_cover_file
+        return None
+
     def save(self, *args, **kwargs):
         if not self.Donemmynaija_slug:
             base = slugify(self.Donemmynaija_title) or "track"
@@ -677,6 +677,64 @@ class Donemmynaija_MonetizationApplication(models.Model):
 
     def __str__(self):
         return f"@{self.Donemmynaija_artist.Donemmynaija_username} ({self.Donemmynaija_status})"
+
+
+class Donemmynaija_Notification(models.Model):
+    class Kind(models.TextChoices):
+        FOLLOW = "follow", "New Follower"
+        LIKE = "like", "Track Liked"
+        COMMENT = "comment", "New Comment"
+        PLAYLIST = "playlist", "Added to Playlist"
+        MILESTONE = "milestone", "Play Milestone"
+        FOLLOWING_RELEASE = "following_release", "Followed Artist Release"
+        FOLLOWER_ACTIVITY = "follower_activity", "Follower Activity"
+        MONETIZATION = "monetization", "Monetization Update"
+        SYSTEM = "system", "System Update"
+
+    class Channel(models.TextChoices):
+        DIRECT = "direct", "For You"
+        CIRCLE = "circle", "Following & Followers"
+
+    Donemmynaija_recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="Donemmynaija_notifications",
+    )
+    Donemmynaija_actor = models.ForeignKey(
+        Donemmynaija_Profile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="Donemmynaija_acted_notifications",
+    )
+    Donemmynaija_track = models.ForeignKey(
+        Donemmynaija_Track,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="Donemmynaija_notifications",
+    )
+    Donemmynaija_kind = models.CharField(
+        max_length=24,
+        choices=Kind.choices,
+        default=Kind.SYSTEM,
+    )
+    Donemmynaija_channel = models.CharField(
+        max_length=16,
+        choices=Channel.choices,
+        default=Channel.DIRECT,
+    )
+    Donemmynaija_title = models.CharField(max_length=140)
+    Donemmynaija_message = models.CharField(max_length=280, blank=True)
+    Donemmynaija_target_url = models.CharField(max_length=255, default="/")
+    Donemmynaija_is_read = models.BooleanField(default=False, db_index=True)
+    Donemmynaija_created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-Donemmynaija_created_at"]
+
+    def __str__(self):
+        return f"@{self.Donemmynaija_recipient.username}: {self.Donemmynaija_title}"
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)

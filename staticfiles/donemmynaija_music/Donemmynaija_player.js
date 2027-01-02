@@ -6,6 +6,15 @@
     return "";
   }
 
+  function escapeHtml(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     const menuToggle = document.getElementById("Donemmynaija_menu_toggle");
     const sidebar = document.getElementById("Donemmynaija_sidebar");
@@ -60,6 +69,138 @@
           avatarTrigger.setAttribute("aria-expanded", "false");
         }
       });
+    }
+
+    // Signal Pulse Notification Center
+    const notifWrap = document.getElementById("Donemmynaija_notif_wrap");
+    const notifBtn = document.getElementById("Donemmynaija_notif_btn");
+    const notifPanel = document.getElementById("Donemmynaija_notif_panel");
+    const notifList = document.getElementById("Donemmynaija_notif_list");
+    const notifBadge = document.getElementById("Donemmynaija_notif_badge");
+    const markAllBtn = document.getElementById("Donemmynaija_notif_mark_all");
+    let activeNotifTab = "direct";
+    let notifCache = { direct: [], circle: [] };
+
+    function setBadgeCount(count) {
+      if (!notifBadge) return;
+      const n = Number(count || 0);
+      notifBadge.textContent = String(n);
+      notifBadge.classList.toggle("is-hidden", n <= 0);
+    }
+
+    function renderNotifTab(tab) {
+      activeNotifTab = tab;
+      document.querySelectorAll("[data-notif-tab]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.notifTab === tab);
+      });
+      if (!notifList) return;
+      const list = notifCache[tab] || [];
+      if (!list.length) {
+        notifList.innerHTML = `<div class="Donemmynaija_notif_empty">${
+          tab === "direct"
+            ? "No direct music or follower alerts yet."
+            : "No recent releases or activity from artists you follow."
+        }</div>`;
+        return;
+      }
+      notifList.innerHTML = list
+        .map(
+          (item) => `
+          <a href="${escapeHtml(item.target_url || "/")}" class="Donemmynaija_notif_item ${item.is_read ? "" : "is-unread"}" data-notif-id="${escapeHtml(item.id)}" data-notif-channel="${escapeHtml(item.channel || tab)}">
+            <span class="Donemmynaija_notif_dot"></span>
+            <div class="Donemmynaija_notif_body">
+              <div class="Donemmynaija_notif_title">${escapeHtml(item.title)}</div>
+              ${item.message ? `<div class="Donemmynaija_notif_sub">${escapeHtml(item.message)}</div>` : ""}
+              <div class="Donemmynaija_notif_time">${escapeHtml(item.created_at)}</div>
+            </div>
+          </a>`
+        )
+        .join("");
+    }
+
+    async function refreshNotifications() {
+      if (!notifBtn) return;
+      try {
+        const res = await fetch("/api/notifications/", { headers: { "X-Requested-With": "XMLHttpRequest" } });
+        if (!res.ok) return;
+        const data = await res.json();
+        notifCache = { direct: data.direct || [], circle: data.circle || [] };
+        setBadgeCount(data.unread_count);
+        if (notifPanel && notifPanel.classList.contains("is-open")) {
+          renderNotifTab(activeNotifTab);
+        }
+      } catch (_) {}
+    }
+
+    if (notifBtn && notifPanel) {
+      notifBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        const isOpen = !notifPanel.classList.contains("is-open");
+        notifPanel.classList.toggle("is-open", isOpen);
+        notifBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        if (isOpen) refreshNotifications();
+      });
+
+      document.addEventListener("click", function (e) {
+        if (notifWrap && !notifWrap.contains(e.target)) {
+          notifPanel.classList.remove("is-open");
+          notifBtn.setAttribute("aria-expanded", "false");
+        }
+      });
+    }
+
+    document.querySelectorAll("[data-notif-tab]").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        renderNotifTab(btn.dataset.notifTab);
+      });
+    });
+
+    if (notifList) {
+      notifList.addEventListener("click", function (e) {
+        const link = e.target.closest("[data-notif-id]");
+        if (!link) return;
+        const id = link.dataset.notifId;
+        fetch("/api/notifications/read/", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken"),
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          body: JSON.stringify({ id }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => d && setBadgeCount(d.unread_count))
+          .catch(() => {});
+      });
+    }
+
+    if (markAllBtn) {
+      markAllBtn.addEventListener("click", function () {
+        fetch("/api/notifications/read/", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken"),
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          body: JSON.stringify({ all: true }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (!d) return;
+            setBadgeCount(d.unread_count);
+            notifCache.direct = notifCache.direct.map((x) => ({ ...x, is_read: true }));
+            notifCache.circle = notifCache.circle.map((x) => ({ ...x, is_read: true }));
+            renderNotifTab(activeNotifTab);
+          })
+          .catch(() => {});
+      });
+    }
+
+    if (notifBtn) {
+      refreshNotifications();
+      window.setInterval(refreshNotifications, 45000);
     }
 
     // Auth modal controls
@@ -346,7 +487,7 @@
 
       if (trackId) {
         const csrftoken = getCookie("csrftoken");
-        fetch(`/api/play/${trackId}/`, {
+        fetch(`/api/play/${encodeURIComponent(trackId)}/`, {
           method: "POST",
           headers: {
             "X-CSRFToken": csrftoken,

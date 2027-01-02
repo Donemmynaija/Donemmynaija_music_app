@@ -1,18 +1,24 @@
-from .models import Donemmynaija_Profile
+from .models import Donemmynaija_Notification, Donemmynaija_Profile
 
 
 def Donemmynaija_profile_context(request):
-    if request.user.is_authenticated:
-        username = (request.user.username or "").strip().lower()
-        profile, _ = Donemmynaija_Profile.objects.get_or_create(
-            Donemmynaija_user=request.user,
-            defaults={
-                "Donemmynaija_username": username,
-                "Donemmynaija_stage_name": username,
-                "Donemmynaija_display_name": username,
-                "Donemmynaija_email": request.user.email or "",
-                "Donemmynaija_has_light_mark": True,
-            },
-        )
-        return {"Donemmynaija_profile": profile}
-    return {"Donemmynaija_profile": None}
+    if not request.user.is_authenticated:
+        return {"Donemmynaija_profile": None}
+    profile = Donemmynaija_Profile.objects.filter(Donemmynaija_user=request.user).first()
+    return {"Donemmynaija_profile": profile}
+
+
+def Donemmynaija_notifications_context(request):
+    if not request.user.is_authenticated:
+        return {
+            "Donemmynaija_unread_notif_count": 0,
+            "Donemmynaija_recent_notifications": [],
+        }
+    qs = (
+        Donemmynaija_Notification.objects.filter(Donemmynaija_recipient=request.user)
+        .select_related("Donemmynaija_actor", "Donemmynaija_track")
+    )
+    return {
+        "Donemmynaija_unread_notif_count": qs.filter(Donemmynaija_is_read=False).count(),
+        "Donemmynaija_recent_notifications": list(qs[:20]),
+    }

@@ -139,6 +139,181 @@ a {
   flex-shrink: 0;
 }
 
+/* Signal Pulse Notification Center */
+.Donemmynaija_notif_wrap {
+  position: relative;
+}
+
+.Donemmynaija_notif_btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: radial-gradient(circle at 30% 20%, rgba(56, 189, 248, 0.18), var(--Donemmynaija_surface_2));
+  color: var(--Donemmynaija_accent);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.Donemmynaija_notif_btn:hover {
+  border-color: var(--Donemmynaija_accent);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+  transform: translateY(-1px);
+}
+
+.Donemmynaija_notif_badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--Donemmynaija_bg);
+}
+
+.Donemmynaija_notif_panel {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: 50px;
+  width: min(370px, 92vw);
+  border-radius: 16px;
+  border: 1px solid var(--Donemmynaija_border);
+  background: var(--Donemmynaija_surface);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.72);
+  z-index: 80;
+  overflow: hidden;
+}
+
+.Donemmynaija_notif_panel.is-open {
+  display: block;
+}
+
+.Donemmynaija_notif_head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--Donemmynaija_border);
+  background: rgba(8, 12, 22, 0.65);
+}
+
+.Donemmynaija_notif_heading {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--Donemmynaija_accent);
+}
+
+.Donemmynaija_notif_mark_all {
+  border: 0;
+  background: transparent;
+  color: var(--Donemmynaija_muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.Donemmynaija_notif_mark_all:hover {
+  color: var(--Donemmynaija_text);
+}
+
+.Donemmynaija_notif_tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 6px;
+  gap: 6px;
+  border-bottom: 1px solid var(--Donemmynaija_border);
+}
+
+.Donemmynaija_notif_tab {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--Donemmynaija_muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.Donemmynaija_notif_tab.is-active {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--Donemmynaija_text);
+}
+
+.Donemmynaija_notif_list {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.Donemmynaija_notif_item {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(30, 49, 89, 0.5);
+  transition: background 0.15s ease;
+}
+
+.Donemmynaija_notif_item:hover {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.Donemmynaija_notif_item.is-unread {
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.Donemmynaija_notif_dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--Donemmynaija_accent);
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.Donemmynaija_notif_item.is-unread .Donemmynaija_notif_dot {
+  opacity: 1;
+}
+
+.Donemmynaija_notif_title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.Donemmynaija_notif_sub {
+  font-size: 12px;
+  color: var(--Donemmynaija_muted);
+  margin-top: 2px;
+}
+
+.Donemmynaija_notif_time {
+  font-size: 11px;
+  color: var(--Donemmynaija_muted);
+  margin-top: 4px;
+}
+
+.Donemmynaija_notif_empty {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--Donemmynaija_muted);
+}
+
 /* Shell & sidebar */
 .Donemmynaija_shell {
   display: flex;

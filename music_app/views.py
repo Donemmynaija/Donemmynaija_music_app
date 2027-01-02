@@ -1,4 +1,5 @@
 import hashlib
+import json
 import secrets
 from datetime import timedelta
 
@@ -12,8 +13,9 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .emails import send_upload_congratulations_email
 from .forms import (
@@ -26,15 +28,18 @@ from .models import (
     Donemmynaija_EmailChangeRequest,
     Donemmynaija_Follow,
     Donemmynaija_Genre,
+    Donemmynaija_Notification,
     Donemmynaija_Profile,
     Donemmynaija_ReservedHandle,
     Donemmynaija_Track,
     Donemmynaija_TrackComment,
     Donemmynaija_TrackLike,
 )
+from .notifications import fanout_release_notifications, notify_profile
 from .upload_validators import validate_3000_cover_image, validate_wav_audio
 
 EMAIL_CODE_TTL_MINUTES = 15
+PLAY_MILESTONES = (100, 1000, 10000, 100000, 200000)
 
 
 def _get_or_create_profile(user):
@@ -74,50 +79,299 @@ def _send_old_email_change_code(user, old_email: str, new_email: str, code: str)
     )
 
 
+def _fanout_follower_activity(actor_profile, title, message, target_url):
+    follower_links = (
+        Donemmynaija_Follow.objects.filter(Donemmynaija_artist=actor_profile)
+        .select_related("Donemmynaija_follower__Donemmynaija_user")[:250]
+    )
+    rows = [
+        Donemmynaija_Notification(
+            Donemmynaija_recipient=link.Donemmynaija_follower.Donemmynaija_user,
+            Donemmynaija_actor=actor_profile,
+            Donemmynaija_kind=Donemmynaija_Notification.Kind.FOLLOWER_ACTIVITY,
+            Donemmynaija_channel=Donemmynaija_Notification.Channel.CIRCLE,
+            Donemmynaija_title=title[:140],
+            Donemmynaija_message=message[:280],
+            Donemmynaija_target_url=target_url or "/",
+        )
+        for link in follower_links
+        if link.Donemmynaija_follower.Donemmynaija_user_id != actor_profile.Donemmynaija_user_id
+    ]
+    if rows:
+        Donemmynaija_Notification.objects.bulk_create(rows, ignore_conflicts=True)
+
+
+def _run_platform_search(query: str, search_type: str = "all", genre: str = "", sort: str = "relevance"):
+    q = (query or "").strip()
+    stype = (search_type or "all").strip().lower()
+    if stype not in {"all", "artists", "albums", "songs", "credits"}:
+        stype = "all"
+    genre_clean = (genre or "").strip()
+    sort_clean = (sort or "relevance").strip().lower()
+
+    tracks_qs = Donemmynaija_Track.objects.select_related(
+        "Donemmynaija_artist", "Donemmynaija_album"
+    ).filter(Donemmynaija_is_published=True)
+
+    albums_qs = Donemmynaija_Album.objects.select_related("Donemmynaija_artist")
+    artists_qs = Donemmynaija_Profile.objects.filter(Donemmynaija_is_deactivated=False)
+
+    if genre_clean and genre_clean.lower() != "all":
+        tracks_qs = tracks_qs.filter(Donemmynaija_genre__iexact=genre_clean)
+        albums_qs = albums_qs.filter(Donemmynaija_genre__iexact=genre_clean)
+        artists_qs = artists_qs.filter(Donemmynaija_primary_genre__iexact=genre_clean)
+
+    if q:
+        track_filter = (
+            Q(Donemmynaija_title__icontains=q)
+            | Q(Donemmynaija_featured__icontains=q)
+            | Q(Donemmynaija_producer__icontains=q)
+            | Q(Donemmynaija_artist__Donemmynaija_username__icontains=q)
+            | Q(Donemmynaija_artist__Donemmynaija_display_name__icontains=q)
+        )
+        album_filter = (
+            Q(Donemmynaija_title__icontains=q)
+            | Q(Donemmynaija_artist__Donemmynaija_username__icontains=q)
+            | Q(Donemmynaija_artist__Donemmynaija_display_name__icontains=q)
+        )
+        artist_filter = (
+            Q(Donemmynaija_username__icontains=q)
+            | Q(Donemmynaija_stage_name__icontains=q)
+            | Q(Donemmynaija_display_name__icontains=q)
+            | Q(Donemmynaija_primary_genre__icontains=q)
+        )
+
+        tracks_qs = tracks_qs.filter(track_filter)
+        albums_qs = albums_qs.filter(album_filter)
+        artists_qs = artists_qs.filter(artist_filter)
+
+    credits_qs = Donemmynaija_Track.objects.none()
+    if q:
+        credits_qs = (
+            Donemmynaija_Track.objects.select_related("Donemmynaija_artist", "Donemmynaija_album")
+            .filter(Donemmynaija_is_published=True)
+            .filter(
+                Q(Donemmynaija_producer__icontains=q)
+                | Q(Donemmynaija_featured__icontains=q)
+            )
+        )
+
+    def _track_score(t):
+        ql = q.lower()
+        score = 0
+        if ql:
+            title_l = (t.Donemmynaija_title or "").lower()
+            artist_l = (t.Donemmynaija_artist.Donemmynaija_display_name or "").lower()
+            handle_l = (t.Donemmynaija_artist.Donemmynaija_username or "").lower()
+            if title_l == ql or handle_l == ql:
+                score += 100
+            elif title_l.startswith(ql) or artist_l.startswith(ql):
+                score += 60
+            elif ql in title_l:
+                score += 40
+            elif ql in (t.Donemmynaija_featured or "").lower() or ql in (t.Donemmynaija_producer or "").lower():
+                score += 25
+        score += min(int(t.Donemmynaija_plays or 0), 100000) / 10000.0
+        return score
+
+    tracks_list = list(tracks_qs[:80])
+    albums_list = list(albums_qs[:40])
+    artists_list = list(artists_qs[:30])
+    credits_list = list(credits_qs[:40])
+
+    if sort_clean == "plays":
+        tracks_list.sort(key=lambda t: int(t.Donemmynaija_plays or 0), reverse=True)
+    elif sort_clean == "newest":
+        tracks_list.sort(key=lambda t: t.Donemmynaija_created_at, reverse=True)
+    else:
+        tracks_list.sort(key=_track_score, reverse=True)
+
+    counts = {
+        "all": len(artists_list) + len(albums_list) + len(tracks_list),
+        "artists": len(artists_list),
+        "albums": len(albums_list),
+        "songs": len(tracks_list),
+        "credits": len(credits_list),
+    }
+
+    return {
+        "query": q,
+        "search_type": stype,
+        "genre": genre_clean or "all",
+        "sort": sort_clean,
+        "artists": artists_list,
+        "albums": albums_list,
+        "tracks": tracks_list,
+        "credits": credits_list,
+        "counts": counts,
+    }
+
+
+@require_GET
+def Donemmynaija_api_search_view(request):
+    q = (request.GET.get("q") or "").strip()
+    if len(q) < 1:
+        return JsonResponse({"artists": [], "albums": [], "tracks": []})
+
+    result = _run_platform_search(q=q, search_type="all")
+    followed_ids = set()
+    my_profile_id = None
+    if request.user.is_authenticated:
+        my_profile = _get_or_create_profile(request.user)
+        my_profile_id = my_profile.pk
+        followed_ids = set(
+            Donemmynaija_Follow.objects.filter(
+                Donemmynaija_follower=my_profile
+            ).values_list("Donemmynaija_artist_id", flat=True)
+        )
+
+    artists = [
+        {
+            "username": p.Donemmynaija_username,
+            "display_name": p.Donemmynaija_display_name or p.Donemmynaija_username,
+            "genre": p.Donemmynaija_primary_genre or "Afrobeats",
+            "verified": bool(p.Donemmynaija_is_blue_verified),
+            "avatar_url": p.Donemmynaija_avatar.url if p.Donemmynaija_avatar else "",
+            "initials": p.Donemmynaija_initials,
+            "followers_count": int(p.Donemmynaija_followers_count or 0),
+            "following_count": int(p.Donemmynaija_following_count or 0),
+            "is_following": p.pk in followed_ids,
+            "is_self": my_profile_id == p.pk,
+            "url": reverse("Donemmynaija_artist_profile", kwargs={"username": p.Donemmynaija_username}),
+        }
+        for p in result["artists"][:5]
+    ]
+    albums = [
+        {
+            "id": a.id,
+            "title": a.Donemmynaija_title,
+            "artist": a.Donemmynaija_artist.Donemmynaija_display_name or a.Donemmynaija_artist.Donemmynaija_username,
+            "cover_url": a.Donemmynaija_cover_file.url if a.Donemmynaija_cover_file else "",
+            "url": reverse("Donemmynaija_album_detail", kwargs={"album_id": a.id}),
+        }
+        for a in result["albums"][:5]
+    ]
+    tracks = [
+        {
+            "id": t.id,
+            "title": t.Donemmynaija_title,
+            "artist": t.Donemmynaija_artist.Donemmynaija_display_name or t.Donemmynaija_artist.Donemmynaija_username,
+            "featured": t.Donemmynaija_featured or "",
+            "producer": t.Donemmynaija_producer or "",
+            "plays": t.Donemmynaija_plays,
+            "audio_url": t.Donemmynaija_audio_file.url if t.Donemmynaija_audio_file else "",
+            "cover_url": t.Donemmynaija_effective_cover.url if t.Donemmynaija_effective_cover else "",
+        }
+        for t in result["tracks"][:6]
+    ]
+    return JsonResponse({"artists": artists, "albums": albums, "tracks": tracks})
+
+
 def Donemmynaija_discover_view(request):
     query = (request.GET.get("q") or "").strip()
     genre = (request.GET.get("genre") or "").strip()
     section = (request.GET.get("section") or "discover").strip().lower()
+    search_type = (request.GET.get("type") or "all").strip().lower()
+    sort = (request.GET.get("sort") or ("plays" if section == "charts" else "relevance")).strip().lower()
 
-    tracks = Donemmynaija_Track.objects.select_related(
-        "Donemmynaija_artist", "Donemmynaija_album"
-    ).filter(Donemmynaija_is_published=True)
+    search_data = _run_platform_search(
+        query=query,
+        search_type=search_type,
+        genre=genre,
+        sort=sort,
+    )
 
-    albums = Donemmynaija_Album.objects.select_related("Donemmynaija_artist")
-
-    if query:
-        tracks = tracks.filter(
-            Q(Donemmynaija_title__icontains=query)
-            | Q(Donemmynaija_featured__icontains=query)
-            | Q(Donemmynaija_producer__icontains=query)
-            | Q(Donemmynaija_artist__Donemmynaija_username__icontains=query)
-            | Q(Donemmynaija_artist__Donemmynaija_display_name__icontains=query)
+    liked_track_ids = set()
+    followed_artist_ids = set()
+    my_profile = None
+    if request.user.is_authenticated:
+        my_profile = _get_or_create_profile(request.user)
+        liked_track_ids = set(
+            Donemmynaija_TrackLike.objects.filter(Donemmynaija_user=request.user).values_list(
+                "Donemmynaija_track_id", flat=True
+            )
         )
-        albums = albums.filter(
-            Q(Donemmynaija_title__icontains=query)
-            | Q(Donemmynaija_artist__Donemmynaija_username__icontains=query)
-            | Q(Donemmynaija_artist__Donemmynaija_display_name__icontains=query)
+        followed_artist_ids = set(
+            Donemmynaija_Follow.objects.filter(Donemmynaija_follower=my_profile).values_list(
+                "Donemmynaija_artist_id", flat=True
+            )
         )
-
-    if genre and genre.lower() != "all":
-        tracks = tracks.filter(Donemmynaija_genre__iexact=genre)
-        albums = albums.filter(Donemmynaija_genre__iexact=genre)
-
-    if section == "charts":
-        tracks = tracks.order_by("-Donemmynaija_plays", "-Donemmynaija_created_at")
-    else:
-        tracks = tracks.order_by("-Donemmynaija_created_at", "-Donemmynaija_plays")
 
     context = {
         "Donemmynaija_query": query,
         "Donemmynaija_selected_genre": genre or "All",
+        "Donemmynaija_active_genre": (genre or "all").lower(),
         "Donemmynaija_genres": Donemmynaija_Genre.objects.all(),
         "Donemmynaija_active_section": "charts" if section == "charts" else "discover",
-        "Donemmynaija_tracks": tracks[:40],
-        "Donemmynaija_albums": albums[:20],
+        "Donemmynaija_search_type": search_data["search_type"],
+        "Donemmynaija_search_sort": search_data["sort"],
+        "Donemmynaija_search_counts": search_data["counts"],
+        "Donemmynaija_artists": search_data["artists"][:12],
+        "Donemmynaija_tracks": search_data["tracks"][:40],
+        "Donemmynaija_albums": search_data["albums"][:20],
+        "Donemmynaija_credit_tracks": search_data["credits"][:25],
+        "Donemmynaija_liked_track_ids": liked_track_ids,
+        "Donemmynaija_followed_artist_ids": followed_artist_ids,
+        "Donemmynaija_my_profile": my_profile,
         "Donemmynaija_signup_form": Donemmynaija_SignupForm(),
     }
     return render(request, "music_app/Donemmynaija_discover.html", context)
+
+
+def Donemmynaija_artist_profile_view(request, username):
+    artist_profile = get_object_or_404(
+        Donemmynaija_Profile,
+        Donemmynaija_username=username.strip().lower(),
+        Donemmynaija_is_deactivated=False,
+    )
+
+    my_profile = None
+    is_following = False
+    liked_track_ids = set()
+    if request.user.is_authenticated:
+        my_profile = _get_or_create_profile(request.user)
+        if my_profile.pk == artist_profile.pk:
+            return redirect("Donemmynaija_profile")
+        is_following = Donemmynaija_Follow.objects.filter(
+            Donemmynaija_follower=my_profile,
+            Donemmynaija_artist=artist_profile,
+        ).exists()
+        liked_track_ids = set(
+            Donemmynaija_TrackLike.objects.filter(Donemmynaija_user=request.user).values_list(
+                "Donemmynaija_track_id", flat=True
+            )
+        )
+
+    albums = artist_profile.Donemmynaija_albums.prefetch_related("Donemmynaija_tracks").all()
+    all_tracks = list(
+        artist_profile.Donemmynaija_tracks.select_related("Donemmynaija_album")
+        .filter(Donemmynaija_is_published=True)
+    )
+    songs = [
+        t for t in all_tracks
+        if t.Donemmynaija_kind != Donemmynaija_Track.UploadKind.NON_MUSICAL
+        and not t.Donemmynaija_is_album_track
+    ]
+    album_tracks = [t for t in all_tracks if t.Donemmynaija_is_album_track]
+    other_uploads = [
+        t for t in all_tracks
+        if t.Donemmynaija_kind == Donemmynaija_Track.UploadKind.NON_MUSICAL
+    ]
+
+    context = {
+        "Donemmynaija_active_section": "discover",
+        "Donemmynaija_profile_view_obj": artist_profile,
+        "Donemmynaija_my_profile": my_profile,
+        "Donemmynaija_is_following": is_following,
+        "Donemmynaija_albums": albums,
+        "Donemmynaija_songs": songs,
+        "Donemmynaija_album_tracks": album_tracks,
+        "Donemmynaija_other_uploads": other_uploads,
+        "Donemmynaija_tracks": all_tracks,
+        "Donemmynaija_liked_track_ids": liked_track_ids,
+        "Donemmynaija_signup_form": Donemmynaija_SignupForm(),
+    }
+    return render(request, "music_app/Donemmynaija_public_profile.html", context)
 
 
 def Donemmynaija_album_detail_view(request, album_id):
@@ -190,7 +444,7 @@ def Donemmynaija_signup_view(request):
 
     with transaction.atomic():
         user = User.objects.create_user(username=username, email=email, password=password)
-        Donemmynaija_Profile.objects.get_or_create(
+        profile, _ = Donemmynaija_Profile.objects.get_or_create(
             Donemmynaija_user=user,
             defaults={
                 "Donemmynaija_username": username,
@@ -201,6 +455,14 @@ def Donemmynaija_signup_view(request):
                 "Donemmynaija_is_blue_verified": False,
                 "Donemmynaija_monetization_enabled": False,
             },
+        )
+        notify_profile(
+            recipient_profile=profile,
+            kind=Donemmynaija_Notification.Kind.SYSTEM,
+            title="Welcome to Donemmynaija Music",
+            message="Your Light Verification Mark is active. Upload WAV tracks or follow artists.",
+            target_url=reverse("Donemmynaija_profile"),
+            channel=Donemmynaija_Notification.Channel.DIRECT,
         )
 
     login(request, user)
@@ -535,8 +797,24 @@ def Donemmynaija_artist_dashboard_view(request):
                     verification_form.cleaned_data["x_url"],
                 )
                 if ok:
+                    notify_profile(
+                        recipient_profile=profile,
+                        kind=Donemmynaija_Notification.Kind.MONETIZATION,
+                        title="Full Blue Mark & Monetization Approved",
+                        message="Your handles and thresholds passed verification.",
+                        target_url=reverse("Donemmynaija_artist_dashboard"),
+                        channel=Donemmynaija_Notification.Channel.DIRECT,
+                    )
                     messages.success(request, msg)
                 else:
+                    notify_profile(
+                        recipient_profile=profile,
+                        kind=Donemmynaija_Notification.Kind.MONETIZATION,
+                        title="Monetization Verification Update",
+                        message=msg,
+                        target_url=reverse("Donemmynaija_artist_dashboard"),
+                        channel=Donemmynaija_Notification.Channel.DIRECT,
+                    )
                     messages.error(request, msg)
             else:
                 profile.Donemmynaija_failed_attempts += 1
@@ -581,6 +859,14 @@ def Donemmynaija_artist_dashboard_view(request):
                         f"Verification failed ({remaining} try left before 3-month block): {profile.Donemmynaija_last_review_note}",
                     )
                 profile.save()
+                notify_profile(
+                    recipient_profile=profile,
+                    kind=Donemmynaija_Notification.Kind.MONETIZATION,
+                    title="Monetization Verification Failed",
+                    message=profile.Donemmynaija_last_review_note,
+                    target_url=reverse("Donemmynaija_artist_dashboard"),
+                    channel=Donemmynaija_Notification.Channel.DIRECT,
+                )
             return redirect("Donemmynaija_artist_dashboard")
 
     context = {
@@ -673,6 +959,8 @@ def Donemmynaija_upload_view(request):
                         Donemmynaija_is_album_track=True,
                     )
 
+            album_url = reverse("Donemmynaija_album_detail", kwargs={"album_id": album.pk})
+            fanout_release_notifications(profile, title, album_url)
             send_upload_congratulations_email(
                 request.user, profile, "Album / EP", title, track_count=len(prepared_tracks)
             )
@@ -697,7 +985,7 @@ def Donemmynaija_upload_view(request):
         )
         release_label = "Non-Musical" if is_non_musical else "Song"
 
-        Donemmynaija_Track.objects.create(
+        track = Donemmynaija_Track.objects.create(
             Donemmynaija_artist=profile,
             Donemmynaija_title=title,
             Donemmynaija_kind=kind,
@@ -707,6 +995,12 @@ def Donemmynaija_upload_view(request):
             Donemmynaija_audio_file=audio_file,
             Donemmynaija_cover_file=cover_file,
             Donemmynaija_is_album_track=False,
+        )
+        fanout_release_notifications(
+            profile,
+            title,
+            reverse("Donemmynaija_discover"),
+            track=track,
         )
         send_upload_congratulations_email(request.user, profile, release_label, title, track_count=1)
         messages.success(
@@ -749,17 +1043,40 @@ def Donemmynaija_toggle_follow_view(request, username):
         following = False
     else:
         following = True
+        notify_profile(
+            recipient_profile=target_profile,
+            kind=Donemmynaija_Notification.Kind.FOLLOW,
+            title=f"@{my_profile.Donemmynaija_username} followed you",
+            message="New listener in your Donemmynaija circle.",
+            target_url=reverse("Donemmynaija_profile"),
+            actor_profile=my_profile,
+            channel=Donemmynaija_Notification.Channel.DIRECT,
+        )
+        _fanout_follower_activity(
+            actor_profile=my_profile,
+            title=f"@{my_profile.Donemmynaija_username} followed @{target_profile.Donemmynaija_username}",
+            message="Circle activity update.",
+            target_url=reverse("Donemmynaija_discover"),
+        )
 
     count = target_profile.Donemmynaija_follower_links.count()
     target_profile.Donemmynaija_followers_count = count
     target_profile.save(update_fields=["Donemmynaija_followers_count"])
+
+    my_following_count = my_profile.Donemmynaija_following_links.count()
+    my_profile.Donemmynaija_following_count = my_following_count
+    my_profile.save(update_fields=["Donemmynaija_following_count"])
+
     return JsonResponse({"following": following, "followers": count})
 
 
 @login_required
 @require_POST
 def Donemmynaija_toggle_like_view(request, track_id):
-    track = get_object_or_404(Donemmynaija_Track, pk=track_id)
+    track = get_object_or_404(
+        Donemmynaija_Track.objects.select_related("Donemmynaija_artist"), pk=track_id
+    )
+    my_profile = _get_or_create_profile(request.user)
     like, created = Donemmynaija_TrackLike.objects.get_or_create(
         Donemmynaija_user=request.user, Donemmynaija_track=track
     )
@@ -768,6 +1085,16 @@ def Donemmynaija_toggle_like_view(request, track_id):
         liked = False
     else:
         liked = True
+        notify_profile(
+            recipient_profile=track.Donemmynaija_artist,
+            kind=Donemmynaija_Notification.Kind.LIKE,
+            title=f"@{my_profile.Donemmynaija_username} liked “{track.Donemmynaija_title}”",
+            message="Tap to open Discover and see your track.",
+            target_url=reverse("Donemmynaija_discover"),
+            actor_profile=my_profile,
+            track=track,
+            channel=Donemmynaija_Notification.Channel.DIRECT,
+        )
 
     count = track.Donemmynaija_likes.count()
     track.Donemmynaija_likes_count = count
@@ -778,13 +1105,26 @@ def Donemmynaija_toggle_like_view(request, track_id):
 @login_required
 @require_POST
 def Donemmynaija_add_comment_view(request, track_id):
-    track = get_object_or_404(Donemmynaija_Track, pk=track_id)
+    track = get_object_or_404(
+        Donemmynaija_Track.objects.select_related("Donemmynaija_artist"), pk=track_id
+    )
+    my_profile = _get_or_create_profile(request.user)
     body = (request.POST.get("body") or "").strip()
     if not body:
         messages.error(request, "Comment cannot be empty.")
         return redirect(request.META.get("HTTP_REFERER") or "/")
     Donemmynaija_TrackComment.objects.create(
         Donemmynaija_user=request.user, Donemmynaija_track=track, Donemmynaija_body=body
+    )
+    notify_profile(
+        recipient_profile=track.Donemmynaija_artist,
+        kind=Donemmynaija_Notification.Kind.COMMENT,
+        title=f"@{my_profile.Donemmynaija_username} commented on “{track.Donemmynaija_title}”",
+        message=body[:180],
+        target_url=reverse("Donemmynaija_discover"),
+        actor_profile=my_profile,
+        track=track,
+        channel=Donemmynaija_Notification.Channel.DIRECT,
     )
     messages.success(request, "Comment posted.")
     return redirect(request.META.get("HTTP_REFERER") or "/")
@@ -809,6 +1149,82 @@ def Donemmynaija_api_artists_view(request):
 
 @require_POST
 def Donemmynaija_api_play_view(request, track_id):
-    track = get_object_or_404(Donemmynaija_Track, pk=track_id)
+    track = get_object_or_404(
+        Donemmynaija_Track.objects.select_related("Donemmynaija_artist"), pk=track_id
+    )
     track.record_play()
+
+    if track.Donemmynaija_plays in PLAY_MILESTONES:
+        notify_profile(
+            recipient_profile=track.Donemmynaija_artist,
+            kind=Donemmynaija_Notification.Kind.MILESTONE,
+            title=f"“{track.Donemmynaija_title}” hit {track.Donemmynaija_plays:,} plays",
+            message="Milestone reached on Donemmynaija Music.",
+            target_url=reverse("Donemmynaija_artist_dashboard"),
+            track=track,
+            channel=Donemmynaija_Notification.Channel.DIRECT,
+        )
+
     return JsonResponse({"Donemmynaija_plays": track.Donemmynaija_plays})
+
+
+@login_required
+@require_GET
+def Donemmynaija_api_notifications_view(request):
+    qs = (
+        Donemmynaija_Notification.objects.filter(Donemmynaija_recipient=request.user)
+        .select_related("Donemmynaija_actor", "Donemmynaija_track")[:30]
+    )
+
+    def serialize(n):
+        actor = n.Donemmynaija_actor
+        avatar_url = ""
+        if actor and actor.Donemmynaija_avatar:
+            avatar_url = actor.Donemmynaija_avatar.url
+        return {
+            "id": n.id,
+            "kind": n.Donemmynaija_kind,
+            "channel": n.Donemmynaija_channel,
+            "title": n.Donemmynaija_title,
+            "message": n.Donemmynaija_message,
+            "target_url": n.Donemmynaija_target_url,
+            "is_read": n.Donemmynaija_is_read,
+            "actor": actor.Donemmynaija_username if actor else "donemmynaija",
+            "avatar_url": avatar_url,
+            "created_at": n.Donemmynaija_created_at.strftime("%b %d, %H:%M"),
+        }
+
+    items = [serialize(n) for n in qs]
+    unread = Donemmynaija_Notification.objects.filter(
+        Donemmynaija_recipient=request.user,
+        Donemmynaija_is_read=False,
+    ).count()
+    return JsonResponse({
+        "unread_count": unread,
+        "direct": [x for x in items if x["channel"] == "direct"],
+        "circle": [x for x in items if x["channel"] == "circle"],
+    })
+
+
+@login_required
+@require_POST
+def Donemmynaija_api_notifications_read_view(request):
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except ValueError:
+        payload = {}
+
+    qs = Donemmynaija_Notification.objects.filter(
+        Donemmynaija_recipient=request.user,
+        Donemmynaija_is_read=False,
+    )
+    if payload.get("all"):
+        qs.update(Donemmynaija_is_read=True)
+    elif payload.get("id"):
+        qs.filter(id=payload["id"]).update(Donemmynaija_is_read=True)
+
+    unread = Donemmynaija_Notification.objects.filter(
+        Donemmynaija_recipient=request.user,
+        Donemmynaija_is_read=False,
+    ).count()
+    return JsonResponse({"ok": True, "unread_count": unread})

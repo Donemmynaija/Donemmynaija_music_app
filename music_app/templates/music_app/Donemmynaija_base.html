@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>{% block title %}Donemmynaija Music — Stream & Discover{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'donemmynaija_music/Donemmynaija_style.css' %}?v=2" />
+  <link rel="stylesheet" href="{% static 'donemmynaija_music/Donemmynaija_style.css' %}?v=5" />
 </head>
 <body class="Donemmynaija_body">
   <header class="Donemmynaija_topbar">
@@ -25,19 +25,74 @@
       <span class="Donemmynaija_tier_pill">PRO AUDIO</span>
     </div>
 
-    <form method="get" action="{% url 'Donemmynaija_discover' %}" class="Donemmynaija_search_form">
-      <input
-        type="text"
-        name="q"
-        value="{{ Donemmynaija_query }}"
-        placeholder="Search artists, songs, features, producers, albums..."
-        class="Donemmynaija_search_input"
-      />
-    </form>
+    <div class="Donemmynaija_search_wrap" id="Donemmynaija_search_wrap">
+      <form method="get" action="{% url 'Donemmynaija_discover' %}" class="Donemmynaija_search_form" autocomplete="off">
+        <input
+          type="text"
+          name="q"
+          id="Donemmynaija_search_input"
+          value="{{ Donemmynaija_query }}"
+          placeholder="Search artists, songs, features, producers, albums..."
+          class="Donemmynaija_search_input"
+        />
+      </form>
+      <div class="Donemmynaija_search_popover" id="Donemmynaija_search_popover" aria-live="polite"></div>
+    </div>
 
     <div class="Donemmynaija_top_actions">
       {% if user.is_authenticated %}
         <a href="{% url 'Donemmynaija_upload' %}" class="Donemmynaija_upload_btn">+ Upload</a>
+
+        <div class="Donemmynaija_notif_wrap" id="Donemmynaija_notif_wrap">
+          <button
+            type="button"
+            class="Donemmynaija_notif_btn"
+            id="Donemmynaija_notif_btn"
+            aria-label="Activity Pulse Notifications"
+            aria-haspopup="true"
+            aria-expanded="false"
+            data-no-pjax
+          >
+            <svg class="Donemmynaija_notif_svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M4 13h3l2-6 4 12 2-6h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="19" cy="5" r="2.3" fill="currentColor" opacity="0.9"/>
+            </svg>
+            <span
+              class="Donemmynaija_notif_badge {% if not Donemmynaija_unread_notif_count %}is-hidden{% endif %}"
+              id="Donemmynaija_notif_badge"
+            >{{ Donemmynaija_unread_notif_count|default:0 }}</span>
+          </button>
+
+          <div class="Donemmynaija_notif_panel" id="Donemmynaija_notif_panel" role="region" aria-label="Notifications">
+            <div class="Donemmynaija_notif_head">
+              <span class="Donemmynaija_notif_heading">PULSE FEED</span>
+              <button type="button" class="Donemmynaija_notif_mark_all" id="Donemmynaija_notif_mark_all">Mark all read</button>
+            </div>
+            <div class="Donemmynaija_notif_tabs" role="tablist">
+              <button type="button" class="Donemmynaija_notif_tab is-active" data-notif-tab="direct">For You</button>
+              <button type="button" class="Donemmynaija_notif_tab" data-notif-tab="circle">Following &amp; Circle</button>
+            </div>
+            <div class="Donemmynaija_notif_list" id="Donemmynaija_notif_list">
+              {% for n in Donemmynaija_recent_notifications %}
+                <a
+                  href="{{ n.Donemmynaija_target_url }}"
+                  class="Donemmynaija_notif_item {% if not n.Donemmynaija_is_read %}is-unread{% endif %}"
+                  data-notif-id="{{ n.id }}"
+                  data-notif-channel="{{ n.Donemmynaija_channel }}"
+                >
+                  <span class="Donemmynaija_notif_dot"></span>
+                  <div class="Donemmynaija_notif_body">
+                    <div class="Donemmynaija_notif_title">{{ n.Donemmynaija_title }}</div>
+                    {% if n.Donemmynaija_message %}<div class="Donemmynaija_notif_sub">{{ n.Donemmynaija_message }}</div>{% endif %}
+                    <div class="Donemmynaija_notif_time">{{ n.Donemmynaija_created_at|date:"M d, H:i" }}</div>
+                  </div>
+                </a>
+              {% empty %}
+                <div class="Donemmynaija_notif_empty">No activity yet. Likes, follows, comments, and artist drops appear here.</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
 
         <div class="Donemmynaija_profile_menu" id="Donemmynaija_profile_menu">
           <a
@@ -238,6 +293,6 @@
     <audio id="Donemmynaija_audio_el" class="Donemmynaija_audio_hidden" preload="metadata"></audio>
   </div>
 
-  <script src="{% static 'donemmynaija_music/Donemmynaija_player.js' %}"></script>
+  <script src="{% static 'donemmynaija_music/Donemmynaija_player.js' %}?v=5"></script>
 </body>
 </html>
