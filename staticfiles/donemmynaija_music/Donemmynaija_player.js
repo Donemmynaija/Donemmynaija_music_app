@@ -124,17 +124,11 @@
     }
 
     // Upload studio step switcher & EP track builder
-    const step1 = document.getElementById("Donemmynaija_step1_actions");
-    const uploadForm = document.getElementById("Donemmynaija_upload_form");
     const uploadTypeInput = document.getElementById("Donemmynaija_upload_type_input");
     const typeLabel = document.getElementById("Donemmynaija_selected_type_label");
     const albumFields = document.getElementById("Donemmynaija_album_fields");
     const singleFields = document.getElementById("Donemmynaija_single_fields");
     const featBlock = document.getElementById("Donemmynaija_feat_block");
-    const nextStepBtn = document.getElementById("Donemmynaija_next_step_btn");
-    const backStepBtn = document.getElementById("Donemmynaija_back_step_btn");
-    const addTrackBtn = document.getElementById("Donemmynaija_add_track_btn");
-    const epTracksList = document.getElementById("Donemmynaija_ep_tracks_list");
     let selectedUploadType = "song";
 
     const typeTitles = {
@@ -152,127 +146,290 @@
       if (featBlock) featBlock.classList.toggle("is-hidden", type === "album");
     }
 
-    document.querySelectorAll(".Donemmynaija_type_card").forEach((card) => {
-      card.addEventListener("click", function () {
-        document.querySelectorAll(".Donemmynaija_type_card").forEach((c) => {
-          c.classList.remove("is-selected");
-          const check = c.querySelector(".Donemmynaija_type_check");
-          if (check) check.innerHTML = "";
+    function bindPageFeatures(root) {
+      const scope = root || document;
+
+      scope.querySelectorAll(".Donemmynaija_type_card").forEach((card) => {
+        if (card.dataset.dmBound === "1") return;
+        card.dataset.dmBound = "1";
+        card.addEventListener("click", function () {
+          document.querySelectorAll(".Donemmynaija_type_card").forEach((c) => {
+            c.classList.remove("is-selected");
+            const check = c.querySelector(".Donemmynaija_type_check");
+            if (check) check.innerHTML = "";
+          });
+          card.classList.add("is-selected");
+          const check = card.querySelector(".Donemmynaija_type_check");
+          if (check) check.innerHTML = "&#10003;";
+          syncUploadFields(card.dataset.uploadType || "song");
         });
-        card.classList.add("is-selected");
-        const check = card.querySelector(".Donemmynaija_type_check");
-        if (check) check.innerHTML = "&#10003;";
-        syncUploadFields(card.dataset.uploadType || "song");
       });
-    });
 
-    if (nextStepBtn && step1 && uploadForm) {
-      nextStepBtn.addEventListener("click", function () {
-        syncUploadFields(selectedUploadType);
-        step1.classList.add("is-hidden");
-        uploadForm.classList.remove("is-hidden");
-      });
+      const localNextBtn = scope.querySelector("#Donemmynaija_next_step_btn");
+      const localStep1 = document.getElementById("Donemmynaija_step1_actions");
+      const localForm = document.getElementById("Donemmynaija_upload_form");
+      if (localNextBtn && localStep1 && localForm && localNextBtn.dataset.dmBound !== "1") {
+        localNextBtn.dataset.dmBound = "1";
+        localNextBtn.addEventListener("click", function () {
+          syncUploadFields(selectedUploadType);
+          localStep1.classList.add("is-hidden");
+          localForm.classList.remove("is-hidden");
+        });
+      }
+
+      const localBackBtn = scope.querySelector("#Donemmynaija_back_step_btn");
+      if (localBackBtn && localStep1 && localForm && localBackBtn.dataset.dmBound !== "1") {
+        localBackBtn.dataset.dmBound = "1";
+        localBackBtn.addEventListener("click", function () {
+          localForm.classList.add("is-hidden");
+          localStep1.classList.remove("is-hidden");
+        });
+      }
+
+      const localAddBtn = scope.querySelector("#Donemmynaija_add_track_btn");
+      const localEpList = document.getElementById("Donemmynaija_ep_tracks_list");
+      if (localAddBtn && localEpList && localAddBtn.dataset.dmBound !== "1") {
+        localAddBtn.dataset.dmBound = "1";
+        localAddBtn.addEventListener("click", function () {
+          const index = localEpList.querySelectorAll(".Donemmynaija_ep_track_card").length + 1;
+          const card = document.createElement("div");
+          card.className = "Donemmynaija_ep_track_card";
+          card.innerHTML = `
+            <div class="Donemmynaija_ep_track_label">Track ${index}</div>
+            <div class="Donemmynaija_field">
+              <label>Track Title</label>
+              <input type="text" name="ep_track_title" placeholder="Track ${index} title" />
+            </div>
+            <div class="Donemmynaija_field">
+              <label>Featuring (A, B &amp; C or None)</label>
+              <input type="text" name="ep_track_featured" placeholder="e.g. Wizkid, Tems" />
+            </div>
+            <div class="Donemmynaija_field">
+              <label>Produced By</label>
+              <input type="text" name="ep_track_producer" placeholder="Producer name" />
+            </div>
+            <div class="Donemmynaija_field">
+              <label>Track Cover Artwork (optional override, must be 3000&times;3000)</label>
+              <input type="file" name="ep_track_cover" accept="image/*" />
+            </div>
+            <div class="Donemmynaija_field">
+              <label>Track Audio (WAV only, required)</label>
+              <input type="file" name="ep_track_audio" accept=".wav,audio/wav" />
+            </div>
+          `;
+          localEpList.appendChild(card);
+        });
+      }
+
+      const localFeatInput = scope.querySelector("#Donemmynaija_featured_input");
+      const localFeatPreview = scope.querySelector("#Donemmynaija_feat_preview");
+      if (localFeatInput && localFeatPreview && localFeatInput.dataset.dmBound !== "1") {
+        localFeatInput.dataset.dmBound = "1";
+        const updateFeatPreview = () => {
+          const raw = (localFeatInput.value || "").trim();
+          localFeatPreview.textContent = raw ? `Preview: feat. ${raw}` : "Preview: —";
+        };
+        localFeatInput.addEventListener("input", updateFeatPreview);
+        updateFeatPreview();
+      }
     }
 
-    if (backStepBtn && step1 && uploadForm) {
-      backStepBtn.addEventListener("click", function () {
-        uploadForm.classList.add("is-hidden");
-        step1.classList.remove("is-hidden");
-      });
-    }
+    bindPageFeatures(document);
 
-    if (addTrackBtn && epTracksList) {
-      addTrackBtn.addEventListener("click", function () {
-        const index = epTracksList.querySelectorAll(".Donemmynaija_ep_track_card").length + 1;
-        const card = document.createElement("div");
-        card.className = "Donemmynaija_ep_track_card";
-        card.innerHTML = `
-          <div class="Donemmynaija_ep_track_label">Track ${index}</div>
-          <div class="Donemmynaija_field">
-            <label>Track Title</label>
-            <input type="text" name="ep_track_title" placeholder="Track ${index} title" />
-          </div>
-          <div class="Donemmynaija_field">
-            <label>Featuring (A, B &amp; C or None)</label>
-            <input type="text" name="ep_track_featured" placeholder="e.g. Wizkid, Tems" />
-          </div>
-          <div class="Donemmynaija_field">
-            <label>Produced By</label>
-            <input type="text" name="ep_track_producer" placeholder="Producer name" />
-          </div>
-          <div class="Donemmynaija_field">
-            <label>Track Cover Artwork (optional override, must be 3000&times;3000)</label>
-            <input type="file" name="ep_track_cover" accept="image/*" />
-          </div>
-          <div class="Donemmynaija_field">
-            <label>Track Audio (WAV only, required)</label>
-            <input type="file" name="ep_track_audio" accept=".wav,audio/wav" />
-          </div>
-        `;
-        epTracksList.appendChild(card);
-      });
-    }
-
-    // Featured artist live preview
-    const featInput = document.getElementById("Donemmynaija_featured_input");
-    const featPreview = document.getElementById("Donemmynaija_feat_preview");
-    if (featInput && featPreview) {
-      const updateFeatPreview = () => {
-        const raw = (featInput.value || "").trim();
-        featPreview.textContent = raw ? `Preview: feat. ${raw}` : "Preview: —";
-      };
-      featInput.addEventListener("input", updateFeatPreview);
-      updateFeatPreview();
-    }
-
-    // Audio playback & play-count tracking
+    // Audio playback, custom transport & play-count tracking
     const audioEl = document.getElementById("Donemmynaija_audio_el");
     const playerTitle = document.getElementById("Donemmynaija_player_title");
     const playerArtist = document.getElementById("Donemmynaija_player_artist");
     const playerCover = document.getElementById("Donemmynaija_player_cover");
+    const stopBtn = document.getElementById("Donemmynaija_stop_btn");
+    const togglePlayBtn = document.getElementById("Donemmynaija_toggle_play_btn");
+    const scrubber = document.getElementById("Donemmynaija_scrubber");
+    const currentTimeEl = document.getElementById("Donemmynaija_current_time");
+    const durationTimeEl = document.getElementById("Donemmynaija_duration_time");
+    const volumeSlider = document.getElementById("Donemmynaija_volume_slider");
 
-    document.querySelectorAll(".Donemmynaija_play_trigger").forEach((el) => {
-      el.addEventListener("click", function () {
-        const trackId = el.dataset.trackId;
-        const title = el.dataset.title || "Untitled Track";
-        const artist = el.dataset.artist || "Donemmynaija Music";
-        const audioUrl = el.dataset.audio || "";
-        const coverUrl = el.dataset.cover || "";
+    function formatTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "0:00";
+      const mins = Math.floor(sec / 60);
+      const rem = Math.floor(sec % 60);
+      return `${mins}:${rem < 10 ? "0" : ""}${rem}`;
+    }
 
-        if (playerTitle) playerTitle.textContent = title;
-        if (playerArtist) playerArtist.textContent = artist;
-        if (playerCover) {
-          if (coverUrl) {
-            playerCover.src = coverUrl;
-            playerCover.alt = title;
-          } else {
-            playerCover.removeAttribute("src");
-          }
-        }
-
-        if (audioEl && audioUrl) {
-          audioEl.src = audioUrl;
+    if (audioEl && togglePlayBtn) {
+      togglePlayBtn.addEventListener("click", function () {
+        if (!audioEl.src) return;
+        if (audioEl.paused) {
           audioEl.play().catch(() => {});
-        }
-
-        if (trackId) {
-          const csrftoken = getCookie("csrftoken");
-          fetch(`/api/play/${trackId}/`, {
-            method: "POST",
-            headers: {
-              "X-CSRFToken": csrftoken,
-              "X-Requested-With": "XMLHttpRequest",
-            },
-          })
-            .then((res) => (res.ok ? res.json() : null))
-            .then((data) => {
-              if (!data || typeof data.Donemmynaija_plays === "undefined") return;
-              const counter = document.getElementById(`Donemmynaija_plays_${trackId}`);
-              if (counter) counter.textContent = `${data.Donemmynaija_plays} plays`;
-            })
-            .catch(() => {});
+        } else {
+          audioEl.pause();
         }
       });
+
+      audioEl.addEventListener("play", function () {
+        togglePlayBtn.innerHTML = "&#10074;&#10074;";
+      });
+
+      audioEl.addEventListener("pause", function () {
+        togglePlayBtn.innerHTML = "&#9654;";
+      });
+
+      audioEl.addEventListener("loadedmetadata", function () {
+        if (scrubber) scrubber.max = String(audioEl.duration || 100);
+        if (durationTimeEl) durationTimeEl.textContent = formatTime(audioEl.duration);
+      });
+
+      audioEl.addEventListener("timeupdate", function () {
+        if (scrubber && !scrubber.dataset.dragging) {
+          scrubber.value = String(audioEl.currentTime || 0);
+        }
+        if (currentTimeEl) currentTimeEl.textContent = formatTime(audioEl.currentTime);
+      });
+    }
+
+    if (audioEl && scrubber) {
+      scrubber.addEventListener("pointerdown", () => {
+        scrubber.dataset.dragging = "1";
+      });
+      scrubber.addEventListener("pointerup", () => {
+        delete scrubber.dataset.dragging;
+      });
+      scrubber.addEventListener("input", function () {
+        audioEl.currentTime = Number(scrubber.value || 0);
+      });
+    }
+
+    if (audioEl && volumeSlider) {
+      audioEl.volume = Number(volumeSlider.value || 0.9);
+      volumeSlider.addEventListener("input", function () {
+        audioEl.volume = Number(volumeSlider.value || 0.9);
+      });
+    }
+
+    if (stopBtn && audioEl) {
+      stopBtn.addEventListener("click", function () {
+        audioEl.pause();
+        audioEl.currentTime = 0;
+      });
+    }
+
+    window.addEventListener("pagehide", function () {
+      if (audioEl) {
+        audioEl.pause();
+      }
+    });
+
+    document.addEventListener("click", function (e) {
+      const trigger = e.target.closest(".Donemmynaija_play_trigger");
+      if (!trigger) return;
+
+      const trackId = trigger.dataset.trackId;
+      const title = trigger.dataset.title || "Untitled Track";
+      const artist = trigger.dataset.artist || "Donemmynaija Music";
+      const audioUrl = trigger.dataset.audio || "";
+      const coverUrl = trigger.dataset.cover || "";
+
+      if (playerTitle) playerTitle.textContent = title;
+      if (playerArtist) playerArtist.textContent = artist;
+      if (playerCover) {
+        if (coverUrl) {
+          playerCover.src = coverUrl;
+          playerCover.alt = title;
+        } else {
+          playerCover.removeAttribute("src");
+        }
+      }
+
+      if (audioEl && audioUrl) {
+        audioEl.src = audioUrl;
+        audioEl.play().catch(() => {});
+      }
+
+      if (trackId) {
+        const csrftoken = getCookie("csrftoken");
+        fetch(`/api/play/${trackId}/`, {
+          method: "POST",
+          headers: {
+            "X-CSRFToken": csrftoken,
+            "X-Requested-With": "XMLHttpRequest",
+          },
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!data || typeof data.Donemmynaija_plays === "undefined") return;
+            const counter = document.getElementById(`Donemmynaija_plays_${trackId}`);
+            if (counter) counter.textContent = `${data.Donemmynaija_plays} plays`;
+          })
+          .catch(() => {});
+      }
+    });
+
+    // Keep footer player running across page navigation (PJAX)
+    function shouldInterceptLink(link) {
+      if (!link || !link.href) return false;
+      if (link.target && link.target !== "_self") return false;
+      if (link.hasAttribute("download") || link.dataset.noPjax !== undefined) return false;
+      const url = new URL(link.href, window.location.origin);
+      if (url.origin !== window.location.origin) return false;
+      if (url.pathname.startsWith("/admin/")) return false;
+      if (url.pathname.startsWith("/static/") || url.pathname.startsWith("/media/")) return false;
+      return true;
+    }
+
+    async function navigatePjax(url, pushHistory) {
+      try {
+        const res = await fetch(url, {
+          headers: { "X-Requested-With": "Donemmynaija-PJAX" },
+        });
+        if (!res.ok) {
+          window.location.href = url;
+          return;
+        }
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const newMain = doc.querySelector("main.Donemmynaija_main");
+        const currentMain = document.querySelector("main.Donemmynaija_main");
+        if (!newMain || !currentMain) {
+          window.location.href = url;
+          return;
+        }
+
+        currentMain.innerHTML = newMain.innerHTML;
+        document.title = doc.title;
+
+        const targetUrl = new URL(url, window.location.origin);
+        document.querySelectorAll(".Donemmynaija_nav_link").forEach((nav) => {
+          if (!nav.href) return;
+          const navUrl = new URL(nav.href, window.location.origin);
+          nav.classList.toggle("is-active", navUrl.pathname === targetUrl.pathname);
+        });
+
+        closeDrawer();
+        bindPageFeatures(currentMain);
+
+        const yearNow = currentMain.querySelector("#Donemmynaija_year");
+        if (yearNow) {
+          yearNow.textContent = String(Math.max(2027, new Date().getFullYear()));
+        }
+
+        if (pushHistory) {
+          window.history.pushState({ Donemmynaija_pjax: true }, "", url);
+        }
+        window.scrollTo({ top: 0, behavior: "instant" });
+      } catch (_) {
+        window.location.href = url;
+      }
+    }
+
+    document.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = e.target.closest("a[href]");
+      if (!shouldInterceptLink(link)) return;
+      e.preventDefault();
+      navigatePjax(link.href, true);
+    });
+
+    window.addEventListener("popstate", function () {
+      navigatePjax(window.location.href, false);
     });
 
     // Footer auto-updating year starting from 2015

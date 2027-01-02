@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>{% block title %}Donemmynaija Music — Stream & Discover{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'donemmynaija_music/Donemmynaija_style.css' %}" />
+  <link rel="stylesheet" href="{% static 'donemmynaija_music/Donemmynaija_style.css' %}?v=2" />
 </head>
 <body class="Donemmynaija_body">
   <header class="Donemmynaija_topbar">
@@ -225,7 +225,17 @@
         <div id="Donemmynaija_player_artist" class="Donemmynaija_player_artist">Donemmynaija Music</div>
       </div>
     </div>
-    <audio id="Donemmynaija_audio_el" controls class="Donemmynaija_audio_el"></audio>
+
+    <div class="Donemmynaija_player_controls">
+      <button type="button" id="Donemmynaija_toggle_play_btn" class="Donemmynaija_play_btn" aria-label="Play or pause">&#9654;</button>
+      <span id="Donemmynaija_current_time" class="Donemmynaija_time_label">0:00</span>
+      <input type="range" id="Donemmynaija_scrubber" class="Donemmynaija_scrubber" min="0" max="100" value="0" step="0.1" aria-label="Seek track" />
+      <span id="Donemmynaija_duration_time" class="Donemmynaija_time_label">0:00</span>
+      <input type="range" id="Donemmynaija_volume_slider" class="Donemmynaija_volume_slider" min="0" max="1" value="0.9" step="0.01" aria-label="Volume" />
+      <button type="button" id="Donemmynaija_stop_btn" class="Donemmynaija_ghost_btn Donemmynaija_stop_btn" title="Stop playback">&#9632; Stop</button>
+    </div>
+
+    <audio id="Donemmynaija_audio_el" class="Donemmynaija_audio_hidden" preload="metadata"></audio>
   </div>
 
   <script src="{% static 'donemmynaija_music/Donemmynaija_player.js' %}"></script>
